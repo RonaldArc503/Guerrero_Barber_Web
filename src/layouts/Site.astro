@@ -1,0 +1,66 @@
+---
+import { Gamepad2, House, Images, Scissors, Trophy, UserRound } from 'lucide-react';
+import { ClientRouter } from 'astro:transitions';
+import '../styles/site.css';
+
+interface Props { title: string; description: string; privatePage?: boolean }
+const { title, description, privatePage } = Astro.props;
+const path = Astro.url.pathname;
+const isHome = path === '/';
+const mainNav = [
+  { name: 'Inicio', href: '/', icon: House },
+  { name: 'Servicios', href: '/servicios/', icon: Scissors },
+  { name: 'Lealtad', href: '/lealtad/', icon: Trophy },
+  { name: 'Galería', href: '/galeria/', icon: Images },
+  { name: 'Games', href: '/games/', icon: Gamepad2 },
+];
+const activeNav = (href: string) => path === href ? 'page' : href === '/games/' && path.startsWith(href) ? 'location' : undefined;
+const mobileNav = [...mainNav, { name: 'Perfil', href: '/cuenta/', icon: UserRound }];
+---
+<!doctype html>
+<html lang="es-SV" transition:animate="none">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content={isHome ? '#0e1419' : '#101619'} />
+    <meta name="description" content={description} />
+    {(isHome || path === '/galeria/') && <link rel="preconnect" href="https://res.cloudinary.com" />}
+    {privatePage && <meta name="robots" content="noindex" />}
+    <link rel="icon" type="image/webp" href="/media/monograma.webp" />
+    <title>{isHome ? 'Guerrero Barber Shop · Santa Ana' : title + ' · Guerrero Barber Shop'}</title>
+    <script is:inline>
+      function markGalleryFilter(url, root) {
+        const category = url.searchParams.get('categoria');
+        root.toggleAttribute('data-gallery-filter', url.pathname === '/galeria/' && !!category && category !== 'hombre');
+      }
+      markGalleryFilter(new URL(location.href), document.documentElement);
+      document.addEventListener('astro:before-swap', event => {
+        const root = event.newDocument.documentElement;
+        markGalleryFilter(event.to, root);
+        root.toggleAttribute('data-active-account', document.documentElement.hasAttribute('data-active-account'));
+      });
+    </script>
+    <ClientRouter fallback="swap" />
+  </head>
+  <body class:list={{ 'home-shell': isHome }}>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <header class="site-head">
+      <div class="wrap head-inner">
+        <a href="/" class="wordmark" aria-label="Guerrero Barber Shop, inicio">
+          <img src="/media/monograma.webp" alt="" width="43" height="43" />
+          <span>GUERRERO <small>BARBER SHOP</small></span>
+        </a>
+        <nav aria-label="Navegación principal" class="desktop-nav">
+          {mainNav.map(({ name, href }) => <a href={href} aria-current={activeNav(href)}>{name}</a>)}
+        </nav>
+        <a class="account-link btn btn-outline" href="/cuenta/" aria-current={path === '/cuenta/' ? 'page' : undefined}><UserRound size={17} /> Mi cuenta</a>
+      </div>
+    </header>
+    <main id="contenido"><slot /></main>
+    <nav aria-label={isHome ? 'Navegación principal' : 'Navegación móvil'} class="mobile-nav">
+      {mobileNav.map(({ name, href, icon: Icon }) => (
+        <a href={href} aria-current={activeNav(href)}><Icon size={isHome ? 22 : 20} /><span>{name}</span></a>
+      ))}
+    </nav>
+  </body>
+</html>

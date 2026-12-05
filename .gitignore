@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.astro/
+.firebase/
+.env
+.env.*
+!.env.example
+firebase-debug*.log
+firestore-debug*.log
+npm-debug*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*service-account*.json

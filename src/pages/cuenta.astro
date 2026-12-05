@@ -1,0 +1,10 @@
+---
+import Site from '../layouts/Site.astro';
+import Account from '../components/Account';
+---
+<Site title="Mi cuenta" description="Entra a tu cuenta de Guerrero Barber Shop y consulta tus estilos guardados." privatePage>
+  <section class="wrap subpage account-page">
+    <div class="page-heading"><h1>Mi cuenta</h1><p>Accede con tu cuenta de Guerrero.</p></div>
+    <Account client:load />
+  </section>
+</Site>

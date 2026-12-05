@@ -1,0 +1,249 @@
+---
+import { ArrowLeft, Disc3 } from 'lucide-react';
+import Site from '../../layouts/Site.astro';
+import { accountHref } from '../../lib/account';
+import { wheelSectors } from '../../lib/games';
+import '../../styles/games.css';
+---
+<Site title="Ruleta de premios" description="Juega o sigue la ruleta de Guerrero Barber Shop.">
+  <section class="games-frame subpage" data-roulette>
+    <a class="text-link game-back" href="/games/"><ArrowLeft size={16} aria-hidden="true" /> Volver a Games</a>
+    <header class="games-heading">
+      <h1>Ruleta <em data-wheel-heading>de premios</em></h1>
+      <p class="games-description" data-wheel-description>Giros diarios por cuenta.</p>
+    </header>
+    <div class="game-detail-grid" data-prize-stage>
+      <div class="game-wheel-panel prize-wheel-panel panel">
+        <div class="game-wheel-frame prize-wheel-frame" aria-hidden="true">
+          <span class="game-wheel-pointer"></span>
+          <div class="game-wheel-track">
+            <div class="game-wheel prize-wheel" data-wheel>
+              {Array.from({ length: wheelSectors }, (_, index) => (
+                <span class="game-wheel-sector" style={'--sector: ' + index * 60 + 'deg'}>
+                  <span data-sector></span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      <section class="game-info prize-wheel-info panel" aria-labelledby="play-title">
+        <Disc3 size={26} strokeWidth={1.5} aria-hidden="true" />
+        <h2 id="play-title">Tu giro</h2>
+        <p class="game-spin-count" role="status" data-remaining hidden></p>
+        <a class="btn btn-primary" href={accountHref('/games/ruleta/')} data-astro-reload data-login hidden>Iniciar sesión</a>
+        <button class="btn btn-primary" type="button" data-spin hidden>Girar ruleta</button>
+        <div class="game-result" role="status" aria-live="polite" data-result>Cargando ruleta…</div>
+        <details data-spin-history hidden>
+          <summary>Resultados de hoy</summary>
+          <ol class="game-list-results"></ol>
+        </details>
+      </section>
+    </div>
+    <div class="game-detail-grid" data-list-stage hidden>
+      <div class="game-wheel-panel panel">
+        <div class="game-wheel-frame" aria-hidden="true">
+          <span class="game-wheel-pointer"></span>
+          <div class="game-wheel-track"><div class="game-wheel game-list-wheel" data-list-wheel></div></div>
+        </div>
+      </div>
+      <section class="game-info panel" aria-labelledby="winners-title">
+        <p class="game-result" role="status" data-list-status></p>
+        <h2 id="winners-title">Ganadores</h2>
+        <p data-no-winners>Aún no hay ganadores.</p>
+        <ol class="game-list-results" data-list-winners></ol>
+        <details><summary>Ver participantes</summary><ol class="game-list-results" data-participants></ol></details>
+      </section>
+    </div>
+  </section>
+</Site>
+
+<script>
+  import { GameRequestError, gameRequest, participationPaused, watchGameSession, wheelAngle, wheelSectors } from '../../lib/games';
+  import type { RouletteSettings, RouletteSpinState } from '../../lib/games';
+  import { watchListWheel } from '../../lib/list-wheel';
+
+  document.addEventListener('astro:page-load', () => {
+    const root = document.querySelector<HTMLElement>('[data-roulette]');
+    const wheel = root?.querySelector<HTMLElement>('[data-wheel]');
+    const button = root?.querySelector<HTMLButtonElement>('[data-spin]');
+    const login = root?.querySelector<HTMLAnchorElement>('[data-login]');
+    const result = root?.querySelector<HTMLElement>('[data-result]');
+    const remaining = root?.querySelector<HTMLElement>('[data-remaining]');
+    const description = root?.querySelector<HTMLElement>('[data-wheel-description]');
+    const history = root?.querySelector<HTMLDetailsElement>('[data-spin-history]');
+    const historyList = history?.querySelector('ol');
+    if (!root || !wheel || !button || !login || !result || !remaining || !description || !history || !historyList || root.dataset.bound) return;
+    root.dataset.bound = 'true';
+    let attempt = 0;
+    let stopAnimation: (() => void) | undefined;
+
+    const settings = gameRequest<RouletteSettings>('ruleta').then(config => {
+      wheel.querySelectorAll('[data-sector]').forEach((sector, index) => {
+        sector.textContent = config.prizes[index].short;
+      });
+      return config;
+    });
+    const loadError = (error: unknown) => {
+      if (!root.isConnected || root.hasAttribute('data-list-active')) return;
+      result.textContent = error instanceof Error ? error.message : 'No se pudo cargar la ruleta.';
+      button.hidden = false;
+      button.disabled = false;
+      button.textContent = 'Volver a cargar';
+      button.onclick = () => location.reload();
+    };
+    void settings.then(config => {
+      if (!root.isConnected) return;
+      watchListWheel(root, config.round ?? null);
+      if (config.round) return;
+      description.textContent = config.dailyLimit > 1 ?
+        `Hasta ${config.dailyLimit} giros gratis al día por cuenta.` : 'Un giro gratis al día por cuenta.';
+      const paused = config.participationEnabled === false ? participationPaused : !config.active ? 'La ruleta está pausada.' : '';
+      if (paused) result.textContent = paused;
+      return watchGameSession(root, uid => showPrizeWheel(config, uid, paused));
+    }).catch(loadError);
+
+    async function showPrizeWheel(config: RouletteSettings, uid: string | null, paused: string) {
+      if (!root || !button || !login || !result || !wheel || !remaining || !history || !historyList ||
+        root.hasAttribute('data-list-active')) return;
+      const current = ++attempt;
+      const isCurrent = () => root.isConnected && current === attempt && !root.hasAttribute('data-list-active');
+      let angle = 0;
+      let requestId: string | undefined;
+      button.hidden = login.hidden = true;
+      remaining.hidden = history.hidden = true;
+      historyList.replaceChildren();
+      stopAnimation?.();
+      wheel.classList.remove('is-spinning');
+      wheel.style.removeProperty('--wheel-angle');
+      wheel.style.removeProperty('--winner-angle');
+      wheel.removeAttribute('data-landed');
+      wheel.querySelector('[data-selected]')?.removeAttribute('data-selected');
+      result.hidden = false;
+      delete result.dataset.state;
+      result.textContent = paused || (uid ? 'Consultando tus giros de hoy…' : 'Inicia sesión para girar.');
+      try {
+        const previous = uid ? await gameRequest<RouletteSpinState>('ruleta/result', {}) : null;
+        if (!isCurrent()) return;
+        const show = (state: RouletteSpinState, animate = false) => {
+          const spin = state.result;
+          const results = state.results ?? (spin ? [spin] : []);
+          const limit = state.dailyLimit ?? config.dailyLimit ?? 1;
+          const available = state.remaining ?? Math.max(0, limit - results.length);
+          const updateActions = () => {
+            remaining.hidden = false;
+            remaining.textContent = 'Giros disponibles hoy · ' + available + ' de ' + limit;
+            history.hidden = results.length <= 1;
+            historyList.replaceChildren(...results.map(item => {
+              const row = document.createElement('li');
+              row.textContent = item.label;
+              return row;
+            }));
+            button.hidden = Boolean(paused) || available === 0;
+            button.disabled = false;
+            button.textContent = spin ? 'Girar de nuevo' : 'Girar ruleta';
+          };
+          if (!spin) {
+            result.textContent = paused || (available === 0 ? 'Ya usaste todos tus giros de hoy.' : '');
+            result.hidden = !result.textContent;
+            updateActions();
+            return;
+          }
+          const samePrizes = spin.revision === config.revision;
+          const finish = () => {
+            if (!isCurrent()) return;
+            wheel.classList.remove('is-spinning');
+            if (samePrizes) {
+              angle = wheelAngle(spin.index);
+              wheel.style.setProperty('--wheel-angle', angle + 'deg');
+              wheel.style.setProperty('--winner-angle', spin.index * 360 / wheelSectors + 'deg');
+              wheel.setAttribute('data-landed', '');
+              wheel.querySelectorAll('[data-sector]')[spin.index]?.setAttribute('data-selected', '');
+            }
+            const reveal = () => {
+              if (!isCurrent()) return;
+              result.hidden = false;
+              result.dataset.state = 'revealed';
+              result.textContent = (results.length > 1 ? 'Último resultado de hoy · ' : 'Tu resultado de hoy · ') +
+                spin.label + (paused ? ' · ' + paused : '');
+              updateActions();
+            };
+            if (animate) requestAnimationFrame(reveal);
+            else reveal();
+          };
+          if (samePrizes) {
+            wheel.classList.toggle('is-spinning', animate);
+            const target = wheelAngle(spin.index);
+            const next = animate ? angle + 1440 + (target - angle + 360) % 360 : target;
+            wheel.style.setProperty('--wheel-angle', next + 'deg');
+          } else { animate = false; }
+          if (!animate) { finish(); return; }
+          result.textContent = 'Girando la ruleta…';
+          const onStop = (event?: TransitionEvent) => {
+            if (event && (event.target !== wheel || event.propertyName !== 'transform')) return;
+            stopAnimation?.();
+            finish();
+          };
+          const timeout = window.setTimeout(onStop, 3150);
+          stopAnimation = () => {
+            window.clearTimeout(timeout);
+            wheel.removeEventListener('transitionend', onStop);
+            stopAnimation = undefined;
+          };
+          wheel.addEventListener('transitionend', onStop);
+        };
+        if (!previous) {
+          result.textContent = paused || 'Inicia sesión para girar.';
+          login.hidden = Boolean(paused);
+          return;
+        }
+        button.onclick = async () => {
+          button.disabled = true;
+          result.hidden = false;
+          delete result.dataset.state;
+          wheel.removeAttribute('data-landed');
+          wheel.querySelector('[data-selected]')?.removeAttribute('data-selected');
+          result.textContent = 'Confirmando tu giro…';
+          try {
+            requestId ??= crypto.randomUUID();
+            const state = await gameRequest<RouletteSpinState>('ruleta/spin', { day: config.day, revision: config.revision, requestId });
+            requestId = undefined;
+            if (isCurrent()) show(state, !matchMedia('(prefers-reduced-motion: reduce)').matches);
+          } catch (error) {
+            if (!isCurrent()) return;
+            result.textContent = error instanceof Error ? error.message : 'No se pudo confirmar el giro.';
+            if (error instanceof GameRequestError && error.status === 423) {
+              button.hidden = true;
+              return;
+            }
+            if (error instanceof GameRequestError && error.status === 429) {
+              const latest = await gameRequest<RouletteSpinState>('ruleta/result', {}).catch(() => null);
+              if (!isCurrent()) return;
+              if (latest) { show(latest); return; }
+            }
+            if (error instanceof GameRequestError && [409, 429].includes(error.status)) {
+              button.textContent = 'Actualizar ruleta';
+              button.onclick = () => location.reload();
+            }
+            button.disabled = false;
+          }
+        };
+        show(previous);
+      } catch (error) {
+        if (!isCurrent()) return;
+        const accessDenied = error instanceof GameRequestError && error.status === 403;
+        if (paused) {
+          result.textContent = accessDenied ? paused : paused + ' No pudimos consultar tus giros de hoy.';
+          return;
+        }
+        result.textContent = accessDenied ? error.message : 'No pudimos consultar tus giros de hoy.';
+        if (accessDenied) return;
+        button.hidden = false;
+        button.disabled = false;
+        button.textContent = 'Reintentar consulta';
+        button.onclick = () => showPrizeWheel(config, uid, paused);
+      }
+    }
+    document.addEventListener('astro:before-swap', () => stopAnimation?.(), { once: true });
+  });
+</script>

@@ -1,0 +1,57 @@
+---
+import { ArrowRight, Disc3, Ticket } from 'lucide-react';
+import Site from '../../layouts/Site.astro';
+import '../../styles/games.css';
+
+const games = [
+  {
+    name: 'Ruleta de premios',
+    description: 'Consulta los premios o sigue los giros del administrador cuando haya una lista publicada.',
+    action: 'Ver ruleta',
+    href: '/games/ruleta/',
+    icon: Disc3,
+  },
+  {
+    name: 'Sorteo del mes',
+    description: 'Consulta el premio del mes, tu boleto y los resultados.',
+    action: 'Ver sorteo',
+    href: '/games/sorteos/',
+    icon: Ticket,
+  },
+];
+---
+<Site title="Games" description="Ruleta de premios y sorteo mensual de Guerrero Barber Shop.">
+  <section class="games-frame subpage">
+    <header class="games-heading">
+      <p class="eyebrow">Games</p>
+      <h1>Juega y <em>gana premios</em></h1>
+      <p class="games-description">Explora la ruleta y el sorteo del mes de Guerrero Barber Shop.</p>
+      <p class="game-result game-access-note" role="status" data-games-access></p>
+    </header>
+    <div class="games-cards">
+      {games.map(({ name, description, action, href, icon: Icon }) => (
+        <a class="game-choice panel" href={href} aria-label={name + ' · ' + action}>
+          <Icon size={30} strokeWidth={1.4} aria-hidden="true" />
+          <h2>{name}</h2>
+          <p>{description}</p>
+          <span class="text-link">{action} <ArrowRight size={16} aria-hidden="true" /></span>
+        </a>
+      ))}
+    </div>
+  </section>
+</Site>
+
+<script>
+  import { gameRequest, participationPaused } from '../../lib/games';
+
+  document.addEventListener('astro:page-load', async () => {
+    const notice = document.querySelector<HTMLElement>('[data-games-access]');
+    if (!notice) return;
+    try {
+      const { enabled } = await gameRequest<{ enabled: boolean }>('participacion');
+      if (notice.isConnected) notice.textContent = enabled ? '' : participationPaused;
+    } catch {
+      // The game pages check their own availability when opened.
+    }
+  });
+</script>

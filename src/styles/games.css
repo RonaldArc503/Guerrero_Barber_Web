@@ -1,0 +1,114 @@
+.games-frame{width:min(100% - 48px,780px);margin-inline:auto}
+.games-heading{margin-bottom:32px}
+.games-heading .eyebrow{text-transform:uppercase;margin-bottom:16px}
+.games-heading h1{font-size:clamp(2.05rem,4.4vw,3.3rem);line-height:1.08;letter-spacing:-.04em}
+.games-description{color:var(--muted);max-width:49ch;margin-top:14px}
+.games-cards,.game-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.game-choice,.game-ticket,.game-info,.game-wheel-panel{border-radius:0}
+.game-choice{
+  min-height:220px;display:grid;grid-template-rows:auto auto 1fr auto;
+  justify-items:start;gap:12px;padding:24px 26px;transition:border-color .18s ease,background-color .18s ease
+}
+.game-choice>svg,.game-info>svg,.game-ticket>svg{color:var(--brass)}
+.game-choice:hover,.game-choice:focus-visible{border-color:var(--brass);background:var(--panel-raised)}
+.game-choice .text-link{margin-top:8px;min-height:28px}
+.game-back{display:inline-flex;min-height:44px;align-items:center;margin-bottom:12px}
+.game-detail-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+.game-detail-grid[hidden]{display:none}
+.game-wheel-panel{padding:clamp(17px,3vw,27px)}
+.game-wheel-frame{width:min(100%,336px);aspect-ratio:1;position:relative;margin-inline:auto}
+.game-wheel-track{width:100%;height:100%;overflow:hidden;border-radius:50%}
+.game-wheel{
+  width:100%;height:100%;position:relative;overflow:hidden;border:2px solid var(--brass);border-radius:50%;
+  background:conic-gradient(from -30deg,#d4ae77 0 60deg,#253541 60deg 120deg,#aa8050 120deg 180deg,#1e2b32 180deg 240deg,#bd9564 240deg 300deg,#30414d 300deg);
+  transform:rotate(var(--wheel-angle,0deg))
+}
+.game-wheel.is-spinning{transition:transform 2.35s cubic-bezier(.12,.69,.16,1)}
+.game-wheel-pointer{
+  position:absolute;z-index:1;top:-5px;left:50%;translate:-50% 0;
+  width:0;height:0;border-inline:11px solid transparent;border-top:21px solid var(--brass-light);
+  filter:drop-shadow(0 2px 2px #1118)
+}
+.game-wheel-sector{
+  position:absolute;inset:0;display:grid;align-items:start;justify-items:center;
+  padding-top:10%;transform:rotate(var(--sector));pointer-events:none
+}
+.game-wheel-sector span{color:#13191e;font-size:clamp(.62rem,2.5vw,.76rem);font-weight:700}
+.game-wheel-sector:nth-child(even) span{color:var(--ink)}
+.game-list-wheel .game-wheel-sector span{max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game-list-wheel[data-dense] .game-wheel-sector{padding-top:5%}
+.game-list-wheel[data-dense] .game-wheel-sector span{font-size:.56rem}
+.game-list-results{padding-inline-start:1.5rem;overflow-wrap:anywhere}
+.game-list-results:empty{display:none}
+.game-info details{width:100%;min-width:0}
+.prize-wheel-panel{
+  border-radius:18px;background:radial-gradient(ellipse at 50% 30%,#332b21 0%,var(--panel) 72%);
+}
+.prize-wheel-frame{--prize-timing:2.9s cubic-bezier(.22,.08,.14,1)}
+.prize-wheel-frame .game-wheel-track{
+  padding:clamp(7px,1.25vw,12px);border:1px solid #d3aa6d;
+  background:repeating-conic-gradient(from -1deg,#e4c794 0deg 1.5deg,#493622 1.5deg 8deg);
+  box-shadow:0 5px 22px #0009,inset 0 0 0 3px #2d2118;
+}
+.prize-wheel{
+  border:1px solid #f2ce87;
+  background:conic-gradient(from -30deg,#e3bb78 0 60deg,#233139 60deg 120deg,#bc8d54 120deg 180deg,
+    #1b272e 180deg 240deg,#cfa166 240deg 300deg,#283840 300deg);
+}
+.prize-wheel::before,.prize-wheel::after{content:'';position:absolute;inset:0;pointer-events:none}
+.prize-wheel::before{
+  background:repeating-conic-gradient(from -30deg,#f2cc8f55 0deg .75deg,transparent .75deg 60deg),
+    radial-gradient(circle,transparent 62%,#0a0e1159 100%);
+}
+.prize-wheel[data-landed]::after{
+  background:conic-gradient(from calc(var(--winner-angle,0deg) - 30deg),#ffe2a245 0deg 60deg,transparent 60deg);
+}
+.prize-wheel .game-wheel-sector{z-index:1;padding-top:14%}
+.prize-wheel [data-sector]{
+  max-width:34%;overflow-wrap:anywhere;text-align:center;line-height:1.1;
+  transform:rotate(calc(0deg - var(--sector) - var(--wheel-angle,0deg)));
+}
+.prize-wheel.is-spinning,.prize-wheel.is-spinning [data-sector]{transition:transform var(--prize-timing)}
+.prize-wheel [data-selected]{padding:4px 6px;border-radius:5px;background:#251c12;color:#ffe5aa}
+.prize-wheel-frame .game-wheel-pointer{
+  top:-6px;width:22px;height:25px;border:0;clip-path:polygon(0 0,100% 0,77% 53%,50% 100%,23% 53%);
+  background:linear-gradient(90deg,#b68a48,#f9e5ad 50%,#ca9954);
+}
+.prize-wheel-info{border-radius:18px}
+.game-spin-count{color:var(--brass-light);font-weight:650}
+.prize-wheel-info [data-state="revealed"]{border-color:var(--brass);background:#d0a05b12;color:var(--brass-light);font-weight:700}
+.game-access-note{margin-top:16px;max-width:48ch}
+.game-access-note:empty{display:none}
+.game-info,.game-ticket{padding:24px;display:grid;gap:13px;justify-items:start}
+.game-info .btn{margin-top:3px}
+.game-info .btn:disabled{cursor:default}
+.game-info [hidden]{display:none}
+.game-result{width:100%;margin-top:3px;padding:12px 14px;border:1px solid var(--line);color:var(--brass-light)}
+.game-result[hidden]{display:none}
+.game-ticket{min-height:215px;align-content:center}
+.game-ticket-period{
+  width:100%;display:flex;align-items:center;gap:8px;margin-top:5px;padding-top:13px;
+  border-top:1px dashed var(--line);color:var(--brass)
+}
+.raffle-month-form{width:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:end;font-size:.88rem}
+.raffle-month-form[hidden]{display:none}
+.raffle-month-form label{display:grid;gap:5px;color:var(--muted)}
+.raffle-month-form input{min-height:40px;max-width:100%;background:var(--panel-raised);border:1px solid var(--line);color:var(--ink);font:inherit;padding:6px 8px;color-scheme:dark}
+@media(max-width:620px){
+  .games-frame{width:calc(100% - 34px)}
+  .games-heading{margin-bottom:22px}
+  .games-heading h1{font-size:clamp(1.9rem,8.3vw,2.4rem)}
+  .games-heading .eyebrow{margin-bottom:10px}
+  .games-description{margin-top:10px}
+  .games-cards,.game-detail-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .game-choice{min-height:0;padding:18px;gap:9px}
+  .game-choice .text-link{margin-top:2px}
+  .game-info,.game-ticket{padding:18px}
+  .game-ticket{min-height:0}
+  .game-wheel-frame{width:min(100%,290px)}
+  .game-info .btn{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .game-wheel.is-spinning{transition:none}
+  .prize-wheel.is-spinning [data-sector]{transition:none}
+}

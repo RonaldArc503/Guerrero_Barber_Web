@@ -1,0 +1,10 @@
+---
+import Site from '../layouts/Site.astro';
+import Loyalty from '../components/Loyalty';
+---
+<Site title="Club de Lealtad" description="Consulta tus sellos, recompensas y QR de Guerrero Barber Shop.">
+  <section class="wrap subpage">
+    <div class="page-heading"><h1>Club de Lealtad</h1><p>Revisa tus visitas, descubre tus recompensas y muestra tu QR al barbero.</p></div>
+    <Loyalty client:load />
+  </section>
+</Site>

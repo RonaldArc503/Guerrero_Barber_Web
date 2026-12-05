@@ -1,0 +1,138 @@
+---
+import { MapPin } from 'lucide-react';
+import Site from '../layouts/Site.astro';
+import { address, hours, mapsUrl } from '../lib/business';
+import { loadPublicCatalog } from '../lib/catalog-source';
+import { cloudImage, coverSizes, coverSources } from '../lib/cloud-image';
+
+const { photos } = await loadPublicCatalog();
+const [coverPhoto, ...recentPhotos] = photos.filter(photo => photo.category === 'mis_cortes').slice(0, 6);
+---
+<Site title="Inicio" description="Guerrero Barber Shop en Santa Ana. Consulta los servicios, los cortes recientes, el horario y cómo visitarnos.">
+  <div class="home-content">
+    <header class="home-brand" aria-label="Guerrero Barber Shop">
+      <span class="home-monogram" aria-hidden="true"></span>
+      <span class="home-brand-divider" aria-hidden="true"></span>
+      <div><span>GUERRERO</span><small>BARBER SHOP</small></div>
+    </header>
+
+    <div class="home-start">
+      <div class="home-cover" data-cover aria-busy={coverPhoto ? 'true' : undefined}>
+        {coverPhoto ? <img class="home-cover-photo" data-original={coverPhoto.imageUrl}
+          src={cloudImage(coverPhoto.imageUrl, 600)} srcset={coverSources(coverPhoto.imageUrl)} sizes={coverSizes}
+          alt="Trabajo de Guerrero Barber Shop" width="1080" height="788" fetchpriority="high" />
+          : <img class="home-cover-logo" src="/media/logo-guerrero-android.png" alt="" width="96" height="96" />}
+      </div>
+
+      <section class="home-intro home-inset">
+        <h1>Tu mejor versión<br /><em>empieza aquí</em></h1>
+        <p>Estilo, precisión y atención pensada para ti.</p>
+        <div class="home-actions">
+          <a class="btn btn-primary" href="/servicios/">Ver servicios</a>
+          <a class="btn home-text-button" href="/galeria/">Galería →</a>
+        </div>
+      </section>
+    </div>
+
+    {recentPhotos.length > 0 && <section class="home-recent" aria-labelledby="recent-title">
+      <h2 class="home-label home-inset" id="recent-title">Trabajos recientes</h2>
+      <div class="home-photo-strip">
+        {recentPhotos.map(photo => <a href="/galeria/?categoria=mis_cortes">
+          <img src={cloudImage(photo.imageUrl, 600)} alt={photo.title || 'Trabajo reciente de barbería'}
+            width="150" height="190" loading="lazy" decoding="async" fetchpriority="low" />
+        </a>)}
+      </div>
+    </section>}
+
+    <section class="home-visit home-inset">
+      <div class="home-face-link">
+        <p>Encuentra tu corte ideal</p>
+        <span>En la app Android</span>
+      </div>
+      <h2>Visítanos</h2>
+      <div class="home-visit-details">
+        <div>
+          <h3 class="home-label">Horario</h3>
+          <p class="home-hours">{hours}</p>
+          <p class="home-detail">Lunes a sábado</p>
+        </div>
+        <hr />
+        <div class="home-visit-location">
+          <h3 class="home-label">Dirección</h3>
+          <p class="home-detail home-address">{address}</p>
+          <a class="btn home-maps" href={mapsUrl} target="_blank" rel="noopener"><MapPin size={20} /> Cómo llegar en Google Maps</a>
+        </div>
+      </div>
+    </section>
+  </div>
+</Site>
+
+<script>
+  import type { Photo } from '../lib/catalog';
+  import { cloudImage, coverSizes, coverSources } from '../lib/cloud-image';
+  import { getPublicCatalog } from '../lib/public-catalog';
+
+  let homeRequest: AbortController | undefined;
+  document.addEventListener('astro:before-swap', () => homeRequest?.abort());
+  document.addEventListener('astro:page-load', () => {
+    const cover = document.querySelector<HTMLElement>('[data-cover]');
+    let current = cover?.querySelector<HTMLImageElement>('.home-cover-photo');
+    if (!cover || !current) return;
+
+    const controller = new AbortController();
+    homeRequest = controller;
+    const { signal } = controller;
+    const originalImage = current;
+    function finishCover() {
+      cover?.removeAttribute('aria-busy');
+      if (originalImage?.naturalWidth || !originalImage || !cover) return;
+      originalImage.hidden = true;
+      const logo = new Image(96, 96);
+      logo.className = 'home-cover-logo';
+      logo.alt = '';
+      logo.src = '/media/logo-guerrero-android.png';
+      cover.append(logo);
+    }
+    if (originalImage.complete) finishCover();
+    else {
+      originalImage.addEventListener('load', finishCover, { once: true, signal });
+      originalImage.addEventListener('error', finishCover, { once: true, signal });
+    }
+    let changing = false;
+
+    const timer = window.setInterval(async () => {
+      if (document.hidden || changing || signal.aborted) return;
+      changing = true;
+      try {
+        const { photos } = await getPublicCatalog();
+        const alternatives = photos.filter((photo: Photo) => photo.category === 'mis_cortes' && photo.imageUrl !== current?.dataset.original);
+        const next = alternatives[Math.floor(Math.random() * alternatives.length)];
+        if (!next || signal.aborted) return;
+
+        const image = new Image(1080, 788);
+        image.className = 'home-cover-photo';
+        image.dataset.original = next.imageUrl;
+        image.alt = 'Trabajo de Guerrero Barber Shop';
+        image.sizes = coverSizes;
+        image.srcset = coverSources(next.imageUrl);
+        image.src = cloudImage(next.imageUrl, 600);
+        await image.decode();
+        if (signal.aborted) return;
+
+        const previous = current;
+        current = image;
+        if (previous) previous.alt = '';
+        cover.append(image);
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          await image.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 650 }).finished;
+        }
+        previous?.remove();
+      } catch {
+        // Keep the visible cover until the next scheduled change.
+      } finally {
+        changing = false;
+      }
+    }, 55_000);
+    signal.addEventListener('abort', () => window.clearInterval(timer), { once: true });
+  });
+</script>

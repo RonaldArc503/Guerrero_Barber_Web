@@ -1,0 +1,20 @@
+---
+import { Clock3, MapPin, ArrowUpRight } from 'lucide-react';
+import Site from '../layouts/Site.astro';
+import Services from '../components/Services';
+import { hours, mapsUrl } from '../lib/business';
+import snapshot from '../data/services.json';
+---
+<Site title="Servicios" description="Servicios de barbería en Santa Ana. Consulta cortes, cuidado de barba y tratamientos en Guerrero Barber Shop.">
+  <section class="wrap subpage">
+    <div class="page-heading"><h1>Servicios</h1><p>Consulta los servicios de Guerrero y encuentra el cuidado que buscas.</p></div>
+    <div class="service-layout">
+      <Services initial={snapshot.services} client:load />
+      <aside class="panel visit-panel">
+        <h2>Visítanos</h2>
+        <p><Clock3 size={19} /> Lunes a sábado<br />{hours}</p>
+        <a href={mapsUrl} target="_blank" rel="noopener" class="btn btn-outline"><MapPin size={17} /> Cómo llegar <ArrowUpRight size={15} /></a>
+      </aside>
+    </div>
+  </section>
+</Site>
