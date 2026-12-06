@@ -130,13 +130,31 @@ html:not([data-active-account]) .account-page .page-heading{text-align:center}
 .profile-icon{width:53px;height:53px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#353126;color:var(--brass)}
 .profile-icon img{width:100%;height:100%;object-fit:cover}
 .compact-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,178px),1fr))}
-.club-entrance{max-width:660px}
+.club-entrance{max-width:810px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,4vw,36px);align-items:center;padding:clamp(16px,3vw,28px)}
+.club-card-preview,.loyalty-card{
+  background:radial-gradient(ellipse at top right,#3b3025,transparent 72%),linear-gradient(150deg,#252624,#171e22 70%);
+  border-color:#75624b;
+}
+.club-card-preview{
+  min-height:154px;aspect-ratio:1.8;display:flex;flex-direction:column;justify-content:space-between;gap:18px;
+  border:1px solid #75624b;border-radius:12px;padding:clamp(14px,3vw,22px);box-shadow:0 8px 18px #0003;
+}
+.club-card-brand{display:flex;gap:10px;align-items:center;color:var(--brass-light);font:400 1.125rem/1.2 var(--serif)}
+.club-card-count{margin-top:auto;border-top:1px solid #d4ae7740;padding-top:12px;font:400 1.8rem/1 var(--serif);color:var(--brass-light)}
+.club-card-count span{font:500 .8125rem var(--sans);color:var(--muted)}
+.club-entrance-content{min-width:0;display:grid;justify-items:start;gap:12px}
+.club-entrance-content p{color:var(--muted);font-size:.9375rem}
 .loyalty-layout{grid-template-columns:minmax(0,1fr) minmax(240px,.85fr)}
 .loyalty-card,.rewards-panel,.history-panel{padding:24px}
-.loyalty-card{background:radial-gradient(at 100% 0%,#342c24,var(--panel) 66%)}
+.loyalty-card-activated{animation:loyalty-card-reveal .36s cubic-bezier(.2,.65,.3,1) both}
+@keyframes loyalty-card-reveal{
+  from{opacity:.55;transform:translateY(8px);box-shadow:0 0 0 3px #d4ae7736}
+  to{opacity:1;transform:translateY(0);box-shadow:0 0 0 0 transparent}
+}
 .loyalty-card-heading{display:flex;gap:13px;align-items:center}
 .loyalty-card-heading img{border-radius:50%}
 .loyalty-card-heading p{margin-bottom:6px;color:var(--brass)}
+.loyalty-activated{display:flex;gap:6px;align-items:center;margin-top:12px;color:var(--brass-light);font-size:.8125rem}
 .loyalty-progress{margin:21px 0 12px;display:grid;gap:9px}
 .loyalty-progress strong{font:400 2rem/1 var(--serif);color:var(--brass)}
 .loyalty-progress strong span{font:500 1rem var(--sans);color:var(--muted)}
@@ -185,8 +203,16 @@ progress{height:9px;width:100%;accent-color:var(--brass)}
   .wrap{width:calc(100% - 26px)}
   .section-heading .text-link{font-size:.77rem}
 }
+@media(max-width:640px){
+  .club-entrance{grid-template-columns:minmax(0,1fr)}
+  .club-card-preview{max-width:420px;width:100%;aspect-ratio:auto;min-height:146px}
+  .stamps{gap:5px}
+  .stamps span{width:32px;height:32px}
+  .stamps svg{width:15px;height:15px}
+}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
+  .loyalty-card-activated{animation:none}
   *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important}
 }
 
