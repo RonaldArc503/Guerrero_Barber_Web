@@ -2,7 +2,7 @@ import { navigate } from 'astro:transitions/client';
 import Skeleton from './Skeleton';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import { ArrowRight, LogOut, UserRound } from 'lucide-react';
+import { ArrowRight, LogOut, Settings, UserRound } from 'lucide-react';
 import { authError, createProfile, returnPath, useAccount } from '../lib/account';
 
 const Favorites = lazy(() => import('./AccountFavorites'));
@@ -16,13 +16,13 @@ function GoogleButton({ label, disabled, onClick }: { label: string; disabled: b
   </button>;
 }
 
-function ProfileAvatar({ photoUrl }: { photoUrl: string | null | undefined }) {
+function ProfileAvatar({ name, photoUrl }: { name: string; photoUrl: string | null | undefined }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const photoSource = photoUrl && photoUrl.startsWith('https://') && photoUrl !== failedUrl ? photoUrl : null;
   return <span className="profile-icon">
     {photoSource
       ? <img src={photoSource} alt="Foto de perfil de Google" width={53} height={53} referrerPolicy="no-referrer" onError={() => setFailedUrl(photoSource)} />
-      : <UserRound size={26} aria-hidden="true" />}
+      : <><UserRound size={26} aria-hidden="true" /><span className="profile-initial" aria-hidden="true">{Array.from(name.trim())[0]?.toLocaleUpperCase('es') || 'U'}</span></>}
   </span>;
 }
 
@@ -34,6 +34,7 @@ export default function Account() {
   const [problem, setProblem] = useState('');
   const [email, setEmail] = useState('');
   const [interactive, setInteractive] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [googleClient, setGoogleClient] = useState<typeof import('../lib/firebase')>();
   const [linkedGoogle, setLinkedGoogle] = useState<{ uid: string; photoUrl: string | null } | null>(null);
   const googleProvider = user?.providerData.find(provider => provider.providerId === 'google.com');
@@ -143,6 +144,7 @@ export default function Account() {
       const { auth, signOut } = await import('../lib/firebase');
       if (auth) await signOut(auth);
       setLinkedGoogle(null);
+      setSettingsOpen(false);
     } catch {
       setProblem('No pudimos cerrar la sesión. Intenta de nuevo.');
     }
@@ -157,13 +159,30 @@ export default function Account() {
     {user && loading ? <Skeleton variant="account" delay={180} /> : user ? (
       profile?.active ? <div className="account-layout">
         <aside className="panel profile-card">
-          <ProfileAvatar key={user.uid} photoUrl={photoUrl} />
-          <h2>{profile.name}</h2><p>{profile.email}</p>
-          {profile.role === 'client' && <a className="text-link" href="/lealtad/">Mi lealtad <ArrowRight size={16} /></a>}
-          {hasGoogle ? <p>Google vinculado</p> : <GoogleButton label="Vincular Google" disabled={busy || !googleReady} onClick={() => void continueWithGoogle(true)} />}
-          <button type="button" className="btn btn-outline" disabled={busy} onClick={logout}><LogOut size={16} /> Cerrar sesión</button>
+          <div className="profile-mobile-heading">
+            <h1>Mi perfil</h1>
+            <button className="profile-settings-toggle" type="button" aria-label="Configuración" aria-expanded={settingsOpen} aria-controls="profile-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
+              <Settings size={24} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="profile-identity">
+            <ProfileAvatar key={user.uid} name={profile.name} photoUrl={photoUrl} />
+            <div className="profile-details"><h2>{profile.name}</h2>{profile.email && <p>{profile.email}</p>}</div>
+          </div>
+          {profile.role === 'client' && <a className="text-link profile-loyalty-link" href="/lealtad/">Mi lealtad <ArrowRight size={16} aria-hidden="true" /></a>}
+          <div id="profile-settings" className="profile-settings" data-open={settingsOpen}>
+            {hasGoogle ? <p>Google vinculado</p> : <GoogleButton label="Vincular Google" disabled={busy || !googleReady} onClick={() => void continueWithGoogle(true)} />}
+            <button type="button" className="btn btn-outline" disabled={busy} onClick={logout}><LogOut size={16} aria-hidden="true" /> Cerrar sesión</button>
+          </div>
         </aside>
         <Suspense fallback={<Skeleton variant="favorites" />}><Favorites key={user.uid} uid={user.uid} profile={profile} /></Suspense>
+        {profile.role === 'client' && <section className="profile-activity" aria-labelledby="profile-activity-title">
+          <h2 className="profile-section-label" id="profile-activity-title">Actividad</h2>
+          <a href="/lealtad/">
+            <span>Mi lealtad<small>Tus visitas y recompensas</small></span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </a>
+        </section>}
       </div> : <div className="panel auth-panel">
         {profile ? <><h2>Cuenta desactivada</h2><p>Consulta al equipo de Guerrero para recuperar el acceso.</p></> : !error &&
           <form method="post" onSubmit={restore}><h2>Completa tu perfil</h2><label>Nombre completo<input name="name" autoComplete="name" required maxLength={100} defaultValue={user.displayName || ''} /></label>
