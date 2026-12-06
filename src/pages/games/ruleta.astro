@@ -5,14 +5,14 @@ import { accountHref } from '../../lib/account';
 import { wheelSectors } from '../../lib/games';
 import '../../styles/games.css';
 ---
-<Site title="Ruleta de premios" description="Juega o sigue la ruleta de Guerrero Barber Shop.">
+<Site title="Ruleta de premios" description="Gira con tu cuenta y descubre si ganaste un premio en Guerrero Barber Shop.">
   <section class="games-frame subpage" data-roulette>
     <a class="text-link game-back" href="/games/"><ArrowLeft size={16} aria-hidden="true" /> Volver a Games</a>
     <header class="games-heading">
-      <h1>Ruleta <em data-wheel-heading>de premios</em></h1>
+      <h1>Ruleta <em>de premios</em></h1>
       <p class="games-description" data-wheel-description>Giros diarios por cuenta.</p>
     </header>
-    <div class="game-detail-grid" data-prize-stage>
+    <div class="game-detail-grid">
       <div class="game-wheel-panel prize-wheel-panel panel">
         <div class="game-wheel-frame prize-wheel-frame" aria-hidden="true">
           <span class="game-wheel-pointer"></span>
@@ -40,28 +40,12 @@ import '../../styles/games.css';
         </details>
       </section>
     </div>
-    <div class="game-detail-grid" data-list-stage hidden>
-      <div class="game-wheel-panel panel">
-        <div class="game-wheel-frame" aria-hidden="true">
-          <span class="game-wheel-pointer"></span>
-          <div class="game-wheel-track"><div class="game-wheel game-list-wheel" data-list-wheel></div></div>
-        </div>
-      </div>
-      <section class="game-info panel" aria-labelledby="winners-title">
-        <p class="game-result" role="status" data-list-status></p>
-        <h2 id="winners-title">Ganadores</h2>
-        <p data-no-winners>Aún no hay ganadores.</p>
-        <ol class="game-list-results" data-list-winners></ol>
-        <details><summary>Ver participantes</summary><ol class="game-list-results" data-participants></ol></details>
-      </section>
-    </div>
   </section>
 </Site>
 
 <script>
   import { GameRequestError, gameRequest, participationPaused, watchGameSession, wheelAngle, wheelSectors } from '../../lib/games';
   import type { RouletteSettings, RouletteSpinState } from '../../lib/games';
-  import { watchListWheel } from '../../lib/list-wheel';
 
   document.addEventListener('astro:page-load', () => {
     const root = document.querySelector<HTMLElement>('[data-roulette]');
@@ -85,7 +69,7 @@ import '../../styles/games.css';
       return config;
     });
     const loadError = (error: unknown) => {
-      if (!root.isConnected || root.hasAttribute('data-list-active')) return;
+      if (!root.isConnected) return;
       result.textContent = error instanceof Error ? error.message : 'No se pudo cargar la ruleta.';
       button.hidden = false;
       button.disabled = false;
@@ -94,8 +78,6 @@ import '../../styles/games.css';
     };
     void settings.then(config => {
       if (!root.isConnected) return;
-      watchListWheel(root, config.round ?? null);
-      if (config.round) return;
       description.textContent = config.dailyLimit > 1 ?
         `Hasta ${config.dailyLimit} giros gratis al día por cuenta.` : 'Un giro gratis al día por cuenta.';
       const paused = config.participationEnabled === false ? participationPaused : !config.active ? 'La ruleta está pausada.' : '';
@@ -104,10 +86,9 @@ import '../../styles/games.css';
     }).catch(loadError);
 
     async function showPrizeWheel(config: RouletteSettings, uid: string | null, paused: string) {
-      if (!root || !button || !login || !result || !wheel || !remaining || !history || !historyList ||
-        root.hasAttribute('data-list-active')) return;
+      if (!root || !button || !login || !result || !wheel || !remaining || !history || !historyList) return;
       const current = ++attempt;
-      const isCurrent = () => root.isConnected && current === attempt && !root.hasAttribute('data-list-active');
+      const isCurrent = () => root.isConnected && current === attempt;
       let angle = 0;
       let requestId: string | undefined;
       button.hidden = login.hidden = true;

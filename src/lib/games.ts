@@ -18,7 +18,6 @@ export interface RouletteSettings {
   day: string;
   revision: string | null;
   prizes: { short: string; label: string }[];
-  round?: ListWheel | null;
   participationEnabled?: boolean;
   dailyLimit: number;
 }

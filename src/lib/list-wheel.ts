@@ -3,17 +3,15 @@ import type { ListWheel } from './games';
 
 const colors = ['#d4ae77', '#253541', '#aa8050', '#1e2b32', '#bd9564', '#30414d'];
 
-export function watchListWheel(root: HTMLElement, initial: ListWheel | null) {
+export function watchListWheel(root: HTMLElement) {
   const stage = root.querySelector<HTMLElement>('[data-list-stage]');
-  const prizeStage = root.querySelector<HTMLElement>('[data-prize-stage]');
+  const availability = root.querySelector<HTMLElement>('[data-list-availability]');
   const wheel = stage?.querySelector<HTMLElement>('[data-list-wheel]');
   const status = stage?.querySelector<HTMLElement>('[data-list-status]');
   const winners = stage?.querySelector<HTMLOListElement>('[data-list-winners]');
   const empty = stage?.querySelector<HTMLElement>('[data-no-winners]');
   const participants = stage?.querySelector<HTMLOListElement>('[data-participants]');
-  const heading = root.querySelector<HTMLElement>('[data-wheel-heading]');
-  const description = root.querySelector<HTMLElement>('[data-wheel-description]');
-  if (!stage || !prizeStage || !wheel || !status || !winners || !empty || !participants || !heading || !description) return;
+  if (!stage || !availability || !wheel || !status || !winners || !empty || !participants) return;
   let current: ListWheel | null = null;
   let angle = 0;
   let timer = 0;
@@ -30,11 +28,8 @@ export function watchListWheel(root: HTMLElement, initial: ListWheel | null) {
     if (current?.roundId === round.roundId && current.draws.length === round.draws.length) return;
     const fresh = current?.roundId !== round.roundId;
     current = round;
-    root.toggleAttribute('data-list-active', true);
+    availability.textContent = '';
     stage.hidden = false;
-    prizeStage.hidden = true;
-    heading.textContent = 'por lista';
-    description.textContent = 'Sigue la ruleta y consulta los ganadores en orden.';
     const count = round.participants.length;
     if (fresh) {
       const step = 360 / count;
@@ -75,25 +70,32 @@ export function watchListWheel(root: HTMLElement, initial: ListWheel | null) {
     } else showResults();
   };
 
-  const poll = async () => {
+  const poll = async (initial = false) => {
     try {
-      if (!document.hidden) {
+      if (initial || !document.hidden) {
         const { round } = await gameRequest<{ round: ListWheel | null }>('ruleta/lista');
         if (stopped) return;
-        if (round) draw(round);
-        else if (current) { location.reload(); return; }
+        if (round) {
+          draw(round);
+        } else {
+          window.clearTimeout(reveal);
+          current = null;
+          stage.hidden = true;
+          if (availability.textContent !== 'Aún no hay un sorteo por nombres publicado.') {
+            availability.textContent = 'Aún no hay un sorteo por nombres publicado.';
+          }
+        }
       }
     } catch {
-      // Keep the last confirmed round if the request fails.
+      if (!stopped && !current) availability.textContent = 'No pudimos consultar el sorteo. Volveremos a intentarlo.';
     }
     if (!stopped) timer = window.setTimeout(poll, current ? 4500 : 15000);
   };
 
-  if (initial) draw(initial);
-  timer = window.setTimeout(poll, initial ? 4500 : 15000);
   document.addEventListener('astro:before-swap', () => {
     stopped = true;
     window.clearTimeout(timer);
     window.clearTimeout(reveal);
   }, { once: true });
+  void poll(true);
 }
