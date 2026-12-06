@@ -1,10 +1,9 @@
 const useEmulators = import.meta.env?.DEV && import.meta.env.PUBLIC_USE_EMULATORS === 'true';
 const base = (import.meta.env?.PUBLIC_GAMES_API_URL ||
   (useEmulators ? 'http://127.0.0.1:4015' : import.meta.env?.DEV ? '' : 'https://microservicio-render.onrender.com')).replace(/\/$/, '');
-export const wheelSectors = 6;
 export const participationPaused = 'La participación en Games está pausada.';
 
-export function wheelAngle(prize: number, sectors = wheelSectors) {
+export function wheelAngle(prize: number, sectors: number) {
   return (360 - prize * (360 / sectors)) % 360;
 }
 
