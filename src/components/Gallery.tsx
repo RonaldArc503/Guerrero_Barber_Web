@@ -98,7 +98,8 @@ export default function Gallery({ initialPhotos, initialCategories }: { initialP
     }
   }
 
-  const categoryIds = catalog.loading || catalog.incomplete ? initialCategories : catalog.photos.map(photo => photo.category);
+  const liveCategories = catalog.photos.map(photo => photo.category);
+  const categoryIds = catalog.loading || catalog.incomplete ? [...initialCategories, ...liveCategories] : liveCategories;
   const presentCategories = new Set([DEFAULT_CATEGORY, ...categoryIds]);
   const choices = [...new Set([...Object.keys(categories).filter(id => presentCategories.has(id)), ...presentCategories]), 'el_muro'];
   const useInitialPhotos = category === DEFAULT_CATEGORY && initialPhotos.length > 0 &&
