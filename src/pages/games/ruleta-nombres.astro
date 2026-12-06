@@ -11,18 +11,22 @@ import '../../styles/games.css';
       <p class="games-description">Sigue los giros del administrador y consulta los ganadores.</p>
       <p class="game-result game-access-note" role="status" data-list-availability>Cargando sorteo…</p>
     </header>
-    <div class="game-detail-grid" data-list-stage hidden>
-      <div class="game-wheel-panel panel">
+    <div class="game-detail-grid names-layout" data-list-stage hidden>
+      <div class="names-result panel" role="status" data-list-result>
+        <span class="names-verdict" data-list-verdict hidden></span>
+        <strong data-list-name hidden></strong>
+        <p data-list-status>Esperando el primer giro del administrador.</p>
+      </div>
+      <div class="game-wheel-panel names-wheel-panel panel">
         <div class="game-wheel-frame" aria-hidden="true">
           <span class="game-wheel-pointer"></span>
           <div class="game-wheel-track"><div class="game-wheel game-list-wheel" data-list-wheel></div></div>
         </div>
       </div>
-      <section class="game-info panel" aria-labelledby="winners-title">
-        <p class="game-result" role="status" data-list-status></p>
+      <section class="game-info names-winners panel" aria-labelledby="winners-title">
         <h2 id="winners-title">Ganadores</h2>
         <p data-no-winners>Aún no hay ganadores.</p>
-        <ol class="game-list-results" data-list-winners></ol>
+        <ol class="names-winner-list" data-list-winners role="list"></ol>
         <details><summary>Ver participantes</summary><ol class="game-list-results" data-participants></ol></details>
       </section>
     </div>

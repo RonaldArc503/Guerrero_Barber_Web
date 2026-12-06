@@ -2,7 +2,6 @@
 import { ArrowLeft, Disc3 } from 'lucide-react';
 import Site from '../../layouts/Site.astro';
 import { accountHref } from '../../lib/account';
-import { wheelSectors } from '../../lib/games';
 import '../../styles/games.css';
 ---
 <Site title="Ruleta de premios" description="Gira con tu cuenta y descubre si ganaste un premio en Guerrero Barber Shop.">
@@ -17,13 +16,7 @@ import '../../styles/games.css';
         <div class="game-wheel-frame prize-wheel-frame" aria-hidden="true">
           <span class="game-wheel-pointer"></span>
           <div class="game-wheel-track">
-            <div class="game-wheel prize-wheel" data-wheel>
-              {Array.from({ length: wheelSectors }, (_, index) => (
-                <span class="game-wheel-sector" style={'--sector: ' + index * 60 + 'deg'}>
-                  <span data-sector></span>
-                </span>
-              ))}
-            </div>
+            <div class="game-wheel prize-wheel" data-wheel></div>
           </div>
         </div>
       </div>
@@ -44,8 +37,10 @@ import '../../styles/games.css';
 </Site>
 
 <script>
-  import { GameRequestError, gameRequest, participationPaused, watchGameSession, wheelAngle, wheelSectors } from '../../lib/games';
+  import { GameRequestError, gameRequest, participationPaused, watchGameSession, wheelAngle } from '../../lib/games';
   import type { RouletteSettings, RouletteSpinState } from '../../lib/games';
+
+  const prizeColors = ['#e3bb78', '#233139', '#bc8d54', '#1b272e', '#cfa166', '#283840'];
 
   document.addEventListener('astro:page-load', () => {
     const root = document.querySelector<HTMLElement>('[data-roulette]');
@@ -63,9 +58,22 @@ import '../../styles/games.css';
     let stopAnimation: (() => void) | undefined;
 
     const settings = gameRequest<RouletteSettings>('ruleta').then(config => {
-      wheel.querySelectorAll('[data-sector]').forEach((sector, index) => {
-        sector.textContent = config.prizes[index].short;
-      });
+      const step = 360 / config.prizes.length;
+      const gradient = config.prizes.map((_, index) =>
+        `${prizeColors[index % prizeColors.length]} ${index * step}deg ${(index + 1) * step}deg`);
+      wheel.style.setProperty('--sector-size', step + 'deg');
+      wheel.style.setProperty('--prize-colors', `conic-gradient(from ${-step / 2}deg,${gradient.join(',')})`);
+      wheel.toggleAttribute('data-prize-dense', config.prizes.length > 8);
+      wheel.replaceChildren(...config.prizes.map((prize, index) => {
+        const sector = document.createElement('span');
+        sector.className = 'game-wheel-sector';
+        sector.style.setProperty('--sector', index * step + 'deg');
+        const label = document.createElement('span');
+        label.dataset.sector = '';
+        label.textContent = prize.short;
+        sector.append(label);
+        return sector;
+      }));
       return config;
     });
     const loadError = (error: unknown) => {
@@ -130,14 +138,15 @@ import '../../styles/games.css';
             updateActions();
             return;
           }
-          const samePrizes = spin.revision === config.revision;
+          const sectors = config.prizes.length;
+          const samePrizes = spin.revision === config.revision && Boolean(config.prizes[spin.index]);
           const finish = () => {
             if (!isCurrent()) return;
             wheel.classList.remove('is-spinning');
             if (samePrizes) {
-              angle = wheelAngle(spin.index);
+              angle = wheelAngle(spin.index, sectors);
               wheel.style.setProperty('--wheel-angle', angle + 'deg');
-              wheel.style.setProperty('--winner-angle', spin.index * 360 / wheelSectors + 'deg');
+              wheel.style.setProperty('--winner-angle', spin.index * 360 / sectors + 'deg');
               wheel.setAttribute('data-landed', '');
               wheel.querySelectorAll('[data-sector]')[spin.index]?.setAttribute('data-selected', '');
             }
@@ -154,7 +163,7 @@ import '../../styles/games.css';
           };
           if (samePrizes) {
             wheel.classList.toggle('is-spinning', animate);
-            const target = wheelAngle(spin.index);
+            const target = wheelAngle(spin.index, sectors);
             const next = animate ? angle + 1440 + (target - angle + 360) % 360 : target;
             wheel.style.setProperty('--wheel-angle', next + 'deg');
           } else { animate = false; }
