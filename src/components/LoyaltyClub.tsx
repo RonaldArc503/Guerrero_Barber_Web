@@ -1,35 +1,36 @@
 import Skeleton from './Skeleton';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Gift, QrCode, Scissors, X } from 'lucide-react';
+import { Check, Gift, LockKeyhole, QrCode, Scissors, X } from 'lucide-react';
 import { db, collection, doc, limit, onSnapshot, orderBy, query, where } from '../lib/firestore';
-import { joinClub, qrPayload } from '../lib/loyalty';
+import { CLUB_PROGRAM_PAUSED, CLUB_PROGRAM_UNAVAILABLE, joinClub, qrPayload, readClubProgram } from '../lib/loyalty';
 
 interface ClubAccount {
   token: string;
   completed: number;
-  required: number;
+  required: number | null;
   rewardPercent: number | null;
   lastVisit: Date | null;
   rewardReady: boolean;
 }
 
-interface ClubProgram { requiredVisits: number; rewardPercent: number }
-
 interface Movement { id: string; label: string; date: Date | null; type: string }
 
 const displayDate = new Intl.DateTimeFormat('es-SV', { dateStyle: 'medium', timeZone: 'America/El_Salvador' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'America/El_Salvador' });
+const rewardLabel = (percent: number) => percent === 100 ? 'Un corte gratis' : percent + '% de descuento';
 
 export default function LoyaltyClub({ uid, name }: { uid: string; name: string }) {
   const [account, setAccount] = useState<ClubAccount | null>();
   const [history, setHistory] = useState<Movement[]>();
   const [rewards, setRewards] = useState<number[]>([]);
-  const [program, setProgram] = useState<ClubProgram | null>();
+  const [program, setProgram] = useState<ReturnType<typeof readClubProgram>>();
   const [error, setError] = useState('');
   const [feedError, setFeedError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [activated, setActivated] = useState(false);
   const [qr, setQr] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const cardHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!db) return;
@@ -40,7 +41,7 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
       setAccount(row ? {
         token: typeof row.qrToken === 'string' ? row.qrToken : '',
         completed: Math.max(0, Number(row.completedVisits) || 0),
-        required: Math.max(1, Number(row.requiredVisits) || 7),
+        required: Number.isInteger(row.requiredVisits) && row.requiredVisits > 0 ? row.requiredVisits : null,
         rewardPercent: Number(row.rewardPercent) || null,
         rewardReady: Boolean(row.availableRewardId),
         lastVisit: row.lastVisitAt?.toDate?.() || null,
@@ -48,7 +49,18 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
     }, () => { setError('No pudimos consultar tu tarjeta de lealtad.'); setAccount(undefined); });
   }, [uid, attempt]);
 
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(doc(db, 'loyaltyPrograms', 'default'), snapshot => {
+      setProgram(readClubProgram(snapshot.data()));
+    }, () => setProgram(null));
+  }, []);
+
   const registered = Boolean(account);
+  useEffect(() => {
+    if (activated && registered && !busy) cardHeading.current?.focus({ preventScroll: true });
+  }, [activated, registered, busy]);
+
   useEffect(() => {
     if (!db || !registered) return;
     setFeedError(false);
@@ -66,23 +78,18 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
     const stopRewards = onSnapshot(query(collection(accountRef, 'rewards'), where('status', '==', 'AVAILABLE'), limit(10)), page => {
       setRewards(page.docs.map(item => Number(item.data().discountPercent)).filter(percent => percent > 0 && percent <= 100));
     }, () => setFeedError(true));
-    const stopProgram = onSnapshot(doc(db, 'loyaltyPrograms', 'default'), snapshot => {
-      const { requiredVisits, rewardPercent } = snapshot.data() ?? {};
-      if (!Number.isInteger(requiredVisits) || requiredVisits < 1 ||
-        !Number.isInteger(rewardPercent) || rewardPercent < 1 || rewardPercent > 100) {
-        setProgram(null);
-        return;
-      }
-      setProgram({ requiredVisits, rewardPercent });
-    }, () => setProgram(null));
-    return () => { stopHistory(); stopRewards(); stopProgram(); };
+    return () => { stopHistory(); stopRewards(); };
   }, [uid, registered]);
 
   async function join() {
     setBusy(true);
     setError('');
-    try { await joinClub(uid, name); }
-    catch (failure) { setError(failure instanceof Error && failure.message === 'El Club está pausado.' ? failure.message : 'No pudimos activar tu tarjeta. Intenta de nuevo.'); }
+    try { setActivated(await joinClub(uid, name)); }
+    catch (failure) {
+      const message = failure instanceof Error ? failure.message : '';
+      setError(message === CLUB_PROGRAM_PAUSED || message === CLUB_PROGRAM_UNAVAILABLE
+        ? message : 'No pudimos activar tu tarjeta. Intenta de nuevo.');
+    }
     finally { setBusy(false); }
   }
 
@@ -90,30 +97,49 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
     <p role="alert">{error}</p><button className="btn btn-outline" type="button" onClick={() => setAttempt(attempt + 1)}>Reintentar</button>
   </div> : <Skeleton variant="loyalty" />;
 
-  if (!account) return <div className="panel state club-entrance">
-    <Gift size={29} /><h2>Activa tu tarjeta</h2><p>Registra tu próxima visita mostrando tu QR en la barbería.</p>
-    {error && <p role="alert">{error}</p>}
-    <button type="button" className="btn btn-primary" disabled={busy} onClick={join}>{busy ? 'Activando…' : 'Activar mi tarjeta'} <ArrowRight size={17} /></button>
-  </div>;
+  if (!account || busy) {
+    const activating = busy || activated;
+    return <div className="loyalty-layout">
+      <section className={`club-frame club-unlock${activating ? ' club-unlock-pending' : ''}`} aria-labelledby="club-entrance-title">
+        <span className="club-lock" aria-hidden="true"><LockKeyhole size={27} /></span>
+        <h2 id="club-entrance-title">Activa tu tarjeta</h2>
+        {program && <ClubStamps required={program.requiredVisits} preview />}
+        <p role="status">{activating ? 'Estamos preparando tu tarjeta.' : program ?
+          `Completa ${program.requiredVisits} sellos y obtén ${rewardLabel(program.rewardPercent).toLowerCase()}.` :
+          'Acumula sellos con tus visitas a la barbería.'}</p>
+        {error && <p role="alert">{error}</p>}
+        <button type="button" className="btn btn-primary" disabled={activating} onClick={join}>
+          {activating ? 'Activando…' : 'Activar mi tarjeta'} <Gift size={17} aria-hidden="true" />
+        </button>
+      </section>
+    </div>;
+  }
 
-  const completed = Math.min(account.required, account.completed);
+  // Open cycles follow the current program. An earned reward keeps its original milestone.
+  const currentTarget = program?.requiredVisits ?? account.required;
+  const required = account.rewardReady ? account.required ?? currentTarget : currentTarget;
+  const completed = required ? Math.min(required, account.completed) : account.completed;
   const today = account.lastVisit && dayKey.format(account.lastVisit) === dayKey.format(new Date());
-  const rewardLabel = (percent: number) => percent === 100 ? 'Un corte gratis' : percent + '% de descuento';
   return <div className="loyalty-layout">
-    <section className="panel loyalty-card">
-      <div className="loyalty-card-heading"><img src="/media/monograma.webp" alt="" width="52" height="52" /><div><p className="eyebrow">CLUB GUERRERO</p><h2>Tus sellos</h2></div></div>
-      <div className="loyalty-progress">
-        <strong>{completed} <span>de {account.required}</span></strong>
-        <progress value={completed} max={account.required} aria-label="Sellos de lealtad" />
+    <section className={`club-frame loyalty-card${activated ? ' club-card-reveal' : ''}`}>
+      <div className="loyalty-card-heading">
+        <img src="/media/monograma.webp" alt="" width="52" height="52" />
+        <div>
+          <h2 ref={cardHeading} tabIndex={-1} aria-describedby={activated ? 'loyalty-activated' : undefined}>Tus sellos</h2>
+        </div>
+        {activated && <p className="loyalty-activated" id="loyalty-activated"><Check size={15} aria-hidden="true" /> Tarjeta activada</p>}
       </div>
-      {account.required <= 16 && <div className="stamps" aria-hidden="true">
-        {Array.from({ length: account.required }, (_, index) => <span className={index < completed ? 'filled' : ''} key={index}><Scissors size={18} /></span>)}
-      </div>}
-      <p>{today ? 'Tu visita de hoy ya está registrada.' : 'Completa tus sellos para desbloquear tu recompensa.'}</p>
+      <div className="loyalty-progress">
+        <strong>{completed} <span>{required ? `de ${required}` : 'sellos'}</span></strong>
+        {required && <progress value={completed} max={required} aria-label="Sellos de lealtad" />}
+      </div>
+      {required && <ClubStamps required={required} completed={completed} />}
+      <p>{account.rewardReady ? 'Ya puedes canjear tu recompensa en la barbería.' :
+        today ? 'Tu visita de hoy ya está registrada.' : 'Completa tus sellos para desbloquear tu recompensa.'}</p>
       {account.token && <button type="button" className="btn btn-primary" onClick={() => setQr(true)}><QrCode size={19} /> Mi QR</button>}
       {!account.token && <p role="status">Tu código QR aún no está disponible.</p>}
     </section>
-    <div className="loyalty-side">
+    <div className={`loyalty-side${activated ? ' club-side-reveal' : ''}`}>
       <section className="panel rewards-panel"><h2><Gift size={22} /> Recompensas</h2>
         {rewards.length > 0 ? <ul>{rewards.map((percent, index) => <li key={index}>{rewardLabel(percent)} disponible</li>)}</ul> :
           account.rewardReady ? <p>{account.rewardPercent ? rewardLabel(account.rewardPercent) + ' disponible.' : 'Tienes una recompensa disponible.'}</p> :
@@ -129,6 +155,17 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
       </section>
     </div>
     {qr && <QrDialog token={account.token} close={() => setQr(false)} />}
+  </div>;
+}
+
+function ClubStamps({ required, completed = 0, preview = false }: { required: number; completed?: number; preview?: boolean }) {
+  if (required > 16) return null;
+  return <div className={`stamps${preview ? ' club-preview-stamps' : ''}`} aria-hidden="true">
+    {Array.from({ length: required }, (_, index) =>
+      <span className={index < completed ? 'filled' : ''} key={index} style={{ animationDelay: `${240 + index * 55}ms` }}>
+        <Scissors size={17} />
+      </span>
+    )}
   </div>;
 }
 
