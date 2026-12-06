@@ -1,15 +1,22 @@
 ---
-import { ArrowRight, Disc3, Ticket } from 'lucide-react';
+import { ArrowRight, Disc3, Ticket, Users } from 'lucide-react';
 import Site from '../../layouts/Site.astro';
 import '../../styles/games.css';
 
 const games = [
   {
     name: 'Ruleta de premios',
-    description: 'Consulta los premios o sigue los giros del administrador cuando haya una lista publicada.',
-    action: 'Ver ruleta',
+    description: 'Gira con tu cuenta y descubre si ganaste un premio.',
+    action: 'Ir a la ruleta',
     href: '/games/ruleta/',
     icon: Disc3,
+  },
+  {
+    name: 'Ruleta de sorteos por nombres',
+    description: 'Sigue los giros del administrador y consulta los ganadores.',
+    action: 'Seguir el sorteo',
+    href: '/games/ruleta-nombres/',
+    icon: Users,
   },
   {
     name: 'Sorteo del mes',
@@ -20,12 +27,11 @@ const games = [
   },
 ];
 ---
-<Site title="Games" description="Ruleta de premios y sorteo mensual de Guerrero Barber Shop.">
+<Site title="Games" description="Ruleta de premios, sorteos por nombres y sorteo del mes de Guerrero Barber Shop.">
   <section class="games-frame subpage">
     <header class="games-heading">
       <p class="eyebrow">Games</p>
       <h1>Juega y <em>gana premios</em></h1>
-      <p class="games-description">Explora la ruleta y el sorteo del mes de Guerrero Barber Shop.</p>
       <p class="game-result game-access-note" role="status" data-games-access></p>
     </header>
     <div class="games-cards">
