@@ -132,7 +132,7 @@ export function returnPath(value: string | null) {
   try {
     const path = new URL(value || '/cuenta/', window.location.origin);
     if (path.origin === window.location.origin &&
-      ['/galeria/', '/servicios/', '/lealtad/', '/cuenta/', '/games/ruleta/', '/games/sorteos/'].includes(path.pathname)) {
+      ['/galeria/', '/servicios/', '/lealtad/', '/cuenta/', '/mis-cortes/', '/games/ruleta/', '/games/sorteos/'].includes(path.pathname)) {
       return path.pathname + path.search + path.hash;
     }
   } catch {
