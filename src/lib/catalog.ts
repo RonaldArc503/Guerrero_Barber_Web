@@ -83,6 +83,25 @@ export function publishedPage(json: unknown) {
   return { photos, next: page.next };
 }
 
+export async function fetchPublishedPhotos(timeout: number) {
+  const photos: Photo[] = [];
+  const visited = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const url: string = PUBLISHED_CATALOG + (cursor ? '?after=' + encodeURIComponent(cursor) : '');
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const page = publishedPage(await response.json());
+    photos.push(...page.photos);
+    cursor = page.next;
+    if (cursor) {
+      if (visited.has(cursor)) throw new Error('Galería devolvió una página repetida');
+      visited.add(cursor);
+    }
+  } while (cursor);
+  return photos;
+}
+
 export function mergePhotos(...groups: Photo[][]) {
   return Array.from(new Map(groups.flat().map(photo => [photoKey(photo), photo])).values())
     .sort((a, b) => b.createdAt - a.createdAt);

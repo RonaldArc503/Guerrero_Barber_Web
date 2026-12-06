@@ -1,5 +1,4 @@
-import { legacyPhotos, publishedPage, mergePhotos, LEGACY_CATALOG, PUBLISHED_CATALOG } from './catalog';
-import type { Photo } from './catalog';
+import { fetchPublishedPhotos, legacyPhotos, mergePhotos, LEGACY_CATALOG } from './catalog';
 
 async function json(url: string, timeout: number) {
   const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
@@ -7,27 +6,10 @@ async function json(url: string, timeout: number) {
   return response.json() as Promise<unknown>;
 }
 
-async function livePublished() {
-  const photos: Photo[] = [];
-  const visited = new Set<string>();
-  let cursor: string | null = null;
-  do {
-    const url: string = PUBLISHED_CATALOG + (cursor ? '?after=' + encodeURIComponent(cursor) : '');
-    const page = publishedPage(await json(url, 25_000));
-    photos.push(...page.photos);
-    cursor = page.next;
-    if (cursor) {
-      if (visited.has(cursor)) throw new Error('Galería devolvió una página repetida');
-      visited.add(cursor);
-    }
-  } while (cursor);
-  return photos;
-}
-
 async function fetchPublicCatalog() {
   const [legacy, published] = await Promise.allSettled([
     json(LEGACY_CATALOG, 12_000).then(legacyPhotos),
-    livePublished(),
+    fetchPublishedPhotos(25_000),
   ]);
   return {
     photos: mergePhotos(legacy.status === 'fulfilled' ? legacy.value : [], published.status === 'fulfilled' ? published.value : []),
