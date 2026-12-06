@@ -456,3 +456,23 @@ html[data-active-account] .account-guest,html[data-active-account] .loyalty-gues
   .profile-activity small{display:block;margin-top:2px;font-family:var(--sans)}
   .profile-activity svg,.profile-activity a:hover{color:var(--brass)}
 }
+.my-cuts .page-heading{margin-top:20px}
+.cut-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:clamp(14px,3vw,24px);margin-bottom:20px}
+.cut-summary h2,.cut-week h2{font-size:1.35rem;margin:0}
+.cut-summary p,.cut-week-heading p{margin:4px 0 0;color:var(--muted)}
+.cut-summary .cut-limit{flex-basis:100%;margin:0}
+.cut-capture{display:grid;justify-items:start;gap:12px;padding:clamp(14px,3vw,24px);margin-bottom:20px}
+.cut-capture :is(video,img){display:block;width:min(100%,520px);max-height:55svh;aspect-ratio:4/3;background:#111;object-fit:contain;border-radius:4px}
+.cut-capture p{margin:0}
+.cut-actions,.cut-week-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cut-week{margin-block:24px}
+.cut-week-heading{justify-content:space-between;margin-bottom:12px}
+.cut-week-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cut-thumbnail{overflow:hidden;padding:0;text-align:left;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.cut-thumbnail img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#151515}
+.cut-thumbnail span{display:block;padding:8px;font-size:.8rem;line-height:1.35}
+.cut-delete{color:#ffb5a3}
+@media(max-width:420px){
+  .cut-week-grid{gap:7px}
+  .cut-thumbnail span{padding:6px}
+}
