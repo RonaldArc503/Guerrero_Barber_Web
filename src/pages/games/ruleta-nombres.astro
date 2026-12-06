@@ -1,0 +1,41 @@
+---
+import { ArrowLeft } from 'lucide-react';
+import Site from '../../layouts/Site.astro';
+import '../../styles/games.css';
+---
+<Site title="Ruleta de sorteos por nombres" description="Sigue los giros y consulta los ganadores del sorteo por nombres de Guerrero Barber Shop.">
+  <section class="games-frame subpage" data-names-roulette>
+    <a class="text-link game-back" href="/games/"><ArrowLeft size={16} aria-hidden="true" /> Volver a Games</a>
+    <header class="games-heading">
+      <h1>Ruleta de sorteos <em>por nombres</em></h1>
+      <p class="games-description">Sigue los giros del administrador y consulta los ganadores.</p>
+      <p class="game-result game-access-note" role="status" data-list-availability>Cargando sorteo…</p>
+    </header>
+    <div class="game-detail-grid" data-list-stage hidden>
+      <div class="game-wheel-panel panel">
+        <div class="game-wheel-frame" aria-hidden="true">
+          <span class="game-wheel-pointer"></span>
+          <div class="game-wheel-track"><div class="game-wheel game-list-wheel" data-list-wheel></div></div>
+        </div>
+      </div>
+      <section class="game-info panel" aria-labelledby="winners-title">
+        <p class="game-result" role="status" data-list-status></p>
+        <h2 id="winners-title">Ganadores</h2>
+        <p data-no-winners>Aún no hay ganadores.</p>
+        <ol class="game-list-results" data-list-winners></ol>
+        <details><summary>Ver participantes</summary><ol class="game-list-results" data-participants></ol></details>
+      </section>
+    </div>
+  </section>
+</Site>
+
+<script>
+  import { watchListWheel } from '../../lib/list-wheel';
+
+  document.addEventListener('astro:page-load', () => {
+    const root = document.querySelector<HTMLElement>('[data-names-roulette]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = 'true';
+    watchListWheel(root);
+  });
+</script>
