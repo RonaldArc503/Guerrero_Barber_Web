@@ -102,12 +102,23 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .club-page > .page-heading,
-  .club-page .club-frame:not(.club-card-reveal) {
-    animation: club-enter .52s cubic-bezier(.2,.7,.25,1) both;
+  .club-page[data-entered] > .page-heading {
+    animation: club-enter .55s ease-out both;
   }
 
-  .club-page .club-frame:not(.club-card-reveal) { animation-delay: .08s }
+  .club-page[data-entered] .club-frame:not(.club-card-reveal) {
+    animation: club-enter .82s cubic-bezier(.2,.7,.25,1) both;
+  }
+
+  .club-page[data-entered] .club-frame:not(.club-card-reveal)::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 20%, #e7b76744 48%, transparent 74%);
+    animation: club-sheen 1.05s ease-out both;
+  }
   .club-unlock-pending .club-lock { animation: club-charge .7s ease-out both }
   .club-card-reveal { animation: club-reveal .62s cubic-bezier(.18,.68,.3,1) both }
   .club-card-reveal::after {
@@ -124,8 +135,13 @@
   .club-side-reveal > section { animation: club-reveal .48s .46s ease-out both }
   .club-side-reveal > section + section { animation-delay: .56s }
   @keyframes club-enter {
-    from { opacity: .35; transform: translateY(8px) }
+    from { opacity: .64; transform: translateY(12px) }
     to { opacity: 1; transform: none }
+  }
+  @keyframes club-sheen {
+    from { transform: translateX(-85%); opacity: 0 }
+    35% { opacity: 1 }
+    to { transform: translateX(85%); opacity: 0 }
   }
   @keyframes club-charge {
     to { transform: scale(1.09); box-shadow: 0 0 26px #f0bc7050 }

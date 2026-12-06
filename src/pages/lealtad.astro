@@ -8,3 +8,15 @@ import Loyalty from '../components/Loyalty';
     <Loyalty client:load />
   </section>
 </Site>
+
+<script>
+  document.addEventListener('astro:page-load', () => {
+    const club = document.querySelector<HTMLElement>('.club-page');
+    if (!club) return;
+
+    // Paint the incoming view before starting the animation.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (club.isConnected) club.dataset.entered = '';
+    }));
+  });
+</script>
