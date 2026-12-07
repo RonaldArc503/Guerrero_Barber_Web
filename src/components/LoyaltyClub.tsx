@@ -1,7 +1,8 @@
 import Skeleton from './Skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Gift, LockKeyhole, QrCode, Scissors, X } from 'lucide-react';
-import { db, collection, doc, limit, onSnapshot, orderBy, query, where } from '../lib/firestore';
+import type { DocumentSnapshot, QuerySnapshot } from 'firebase/firestore';
+import { db, collection, doc, limit, listenWithRetry, onSnapshot, orderBy, query, where } from '../lib/firestore';
 import { CLUB_PROGRAM_PAUSED, CLUB_PROGRAM_UNAVAILABLE, joinClub, qrPayload, readClubProgram } from '../lib/loyalty';
 
 interface ClubAccount {
@@ -25,19 +26,29 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
   const [rewards, setRewards] = useState<number[]>([]);
   const [program, setProgram] = useState<ReturnType<typeof readClubProgram>>();
   const [error, setError] = useState('');
-  const [feedError, setFeedError] = useState(false);
+  const [accountIssue, setAccountIssue] = useState('');
+  const [programError, setProgramError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [rewardsError, setRewardsError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [activated, setActivated] = useState(false);
   const [qr, setQr] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const cardHeading = useRef<HTMLHeadingElement>(null);
+  const retryReads = () => setAttempt(value => value + 1);
 
   useEffect(() => {
     if (!db) return;
-    setError('');
     const accountRef = doc(db, 'loyaltyAccounts', uid);
-    return onSnapshot(accountRef, snapshot => {
+    return listenWithRetry<DocumentSnapshot>((next, fail) =>
+      onSnapshot(accountRef, { includeMetadataChanges: true }, next, fail), snapshot => {
       const row = snapshot.data();
+      if (snapshot.metadata.hasPendingWrites) return;
+      if (!row && snapshot.metadata.fromCache) {
+        setAccountIssue('Esperando conexión para consultar tu tarjeta.');
+        return;
+      }
+      setAccountIssue('');
       setAccount(row ? {
         token: typeof row.qrToken === 'string' ? row.qrToken : '',
         completed: Math.max(0, Number(row.completedVisits) || 0),
@@ -46,15 +57,19 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
         rewardReady: Boolean(row.availableRewardId),
         lastVisit: row.lastVisitAt?.toDate?.() || null,
       } : null);
-    }, () => { setError('No pudimos consultar tu tarjeta de lealtad.'); setAccount(undefined); });
+    }, () => setAccountIssue('No pudimos actualizar tu tarjeta de lealtad.')).stop;
   }, [uid, attempt]);
 
   useEffect(() => {
     if (!db) return;
-    return onSnapshot(doc(db, 'loyaltyPrograms', 'default'), snapshot => {
+    const programRef = doc(db, 'loyaltyPrograms', 'default');
+    return listenWithRetry<DocumentSnapshot>((next, fail) =>
+      onSnapshot(programRef, { includeMetadataChanges: true }, next, fail), snapshot => {
+      if (snapshot.metadata.hasPendingWrites || (!snapshot.exists() && snapshot.metadata.fromCache)) return;
       setProgram(readClubProgram(snapshot.data()));
-    }, () => setProgram(null));
-  }, []);
+      setProgramError(false);
+    }, () => setProgramError(true)).stop;
+  }, [attempt]);
 
   const registered = Boolean(account);
   useEffect(() => {
@@ -63,9 +78,13 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
 
   useEffect(() => {
     if (!db || !registered) return;
-    setFeedError(false);
     const accountRef = doc(db, 'loyaltyAccounts', uid);
-    const stopHistory = onSnapshot(query(collection(accountRef, 'transactions'), orderBy('createdAt', 'desc'), limit(30)), page => {
+    const historyQuery = query(collection(accountRef, 'transactions'), orderBy('createdAt', 'desc'), limit(30));
+    const rewardsQuery = query(collection(accountRef, 'rewards'), where('status', '==', 'AVAILABLE'), limit(10));
+    const historyWatcher = listenWithRetry<QuerySnapshot>((next, fail) =>
+      onSnapshot(historyQuery, { includeMetadataChanges: true }, next, fail), page => {
+      if (page.metadata.hasPendingWrites || (page.empty && page.metadata.fromCache)) return;
+      setHistoryError(false);
       setHistory(page.docs.map(item => {
         const row = item.data();
         const label = row.type === 'EARN' ? row.serviceName || 'Visita registrada' :
@@ -74,12 +93,15 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
           row.type === 'ADMIN_ADJUSTMENT' ? 'Corrección administrativa' : 'Movimiento del Club';
         return { id: item.id, label, date: row.createdAt?.toDate?.() || null, type: String(row.type) };
       }));
-    }, () => setFeedError(true));
-    const stopRewards = onSnapshot(query(collection(accountRef, 'rewards'), where('status', '==', 'AVAILABLE'), limit(10)), page => {
+    }, () => setHistoryError(true));
+    const rewardsWatcher = listenWithRetry<QuerySnapshot>((next, fail) =>
+      onSnapshot(rewardsQuery, { includeMetadataChanges: true }, next, fail), page => {
+      if (page.metadata.hasPendingWrites || (page.empty && page.metadata.fromCache)) return;
+      setRewardsError(false);
       setRewards(page.docs.map(item => Number(item.data().discountPercent)).filter(percent => percent > 0 && percent <= 100));
-    }, () => setFeedError(true));
-    return () => { stopHistory(); stopRewards(); };
-  }, [uid, registered]);
+    }, () => setRewardsError(true));
+    return () => { historyWatcher.stop(); rewardsWatcher.stop(); };
+  }, [uid, registered, attempt]);
 
   async function join() {
     setBusy(true);
@@ -93,8 +115,8 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
     finally { setBusy(false); }
   }
 
-  if (account === undefined) return error ? <div className="panel state">
-    <p role="alert">{error}</p><button className="btn btn-outline" type="button" onClick={() => setAttempt(attempt + 1)}>Reintentar</button>
+  if (!account && (account === undefined || accountIssue)) return accountIssue ? <div className="panel state">
+    <p role="status">{accountIssue}</p><button className="btn btn-outline" type="button" onClick={retryReads}>Reintentar</button>
   </div> : <Skeleton variant="loyalty" />;
 
   if (!account || busy) {
@@ -108,6 +130,7 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
           `Completa ${program.requiredVisits} sellos y obtén ${rewardLabel(program.rewardPercent).toLowerCase()}.` :
           'Acumula sellos con tus visitas a la barbería.'}</p>
         {error && <p role="alert">{error}</p>}
+        {programError && <p role="status">No pudimos consultar el programa de Lealtad. <button className="text-link" type="button" onClick={retryReads}>Reintentar</button></p>}
         <button type="button" className="btn btn-primary" disabled={activating} onClick={join}>
           {activating ? 'Activando…' : 'Activar mi tarjeta'} <Gift size={17} aria-hidden="true" />
         </button>
@@ -121,6 +144,10 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
   const completed = required ? Math.min(required, account.completed) : account.completed;
   const today = account.lastVisit && dayKey.format(account.lastVisit) === dayKey.format(new Date());
   return <div className="loyalty-layout">
+    {(accountIssue || programError || historyError || rewardsError) && <div className="notice" role="status" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
+      <span>{accountIssue || 'Parte de los datos de Lealtad no está disponible.'}</span>
+      <button className="text-link" type="button" onClick={retryReads}>Reintentar</button>
+    </div>}
     <section className={`club-frame loyalty-card${activated ? ' club-card-reveal' : ''}`}>
       <div className="loyalty-card-heading">
         <img src="/media/monograma.webp" alt="" width="52" height="52" />
@@ -144,14 +171,14 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
         {rewards.length > 0 ? <ul>{rewards.map((percent, index) => <li key={index}>{rewardLabel(percent)} disponible</li>)}</ul> :
           account.rewardReady ? <p>{account.rewardPercent ? rewardLabel(account.rewardPercent) + ' disponible.' : 'Tienes una recompensa disponible.'}</p> :
           program ? <p>Al completar {program.requiredVisits} sellos obtienes {rewardLabel(program.rewardPercent).toLowerCase()}.</p> :
-          program === undefined ? <Skeleton variant="line" /> : <p role="status">La recompensa vigente no está disponible en este momento.</p>}
+          program === undefined && !programError ? <Skeleton variant="line" /> : <p role="status">La recompensa vigente no está disponible en este momento.</p>}
       </section>
       <section className="panel history-panel"><h2>Historial</h2>
-        {feedError && <p role="status">Parte del historial no está disponible.</p>}
+        {historyError && <p role="status">Parte del historial no está disponible.</p>}
         {history?.length ? <ul>{history.map(move => <li key={move.id}><span>{move.label}</span>
           {move.date && <time dateTime={move.date.toISOString()}>{displayDate.format(move.date)}</time>}
           {move.type === 'EARN' && <strong>+1 sello</strong>}
-        </li>)}</ul> : !feedError && (history === undefined ? <Skeleton variant="history" /> : <p>Todavía no tienes visitas registradas.</p>)}
+        </li>)}</ul> : !historyError && (history === undefined ? <Skeleton variant="history" /> : <p>Todavía no tienes visitas registradas.</p>)}
       </section>
     </div>
     {qr && <QrDialog token={account.token} close={() => setQr(false)} />}
