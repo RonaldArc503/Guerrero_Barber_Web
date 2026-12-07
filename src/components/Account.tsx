@@ -153,10 +153,11 @@ export default function Account() {
   function change(next: Mode) { setMode(next); setProblem(''); setMessage(''); }
 
   return <>
+    <div className="page-heading"><h1>Mi cuenta</h1>{!loading && !user && <p>Accede con tu cuenta de Guerrero.</p>}</div>
     {problem && <p className="notice" role="alert">{problem}</p>}
     {error && <p className="notice" role="alert">{error}</p>}
     {message && <p className="notice" role="status">{message}</p>}
-    {user && loading ? <Skeleton variant="account" delay={180} /> : user ? (
+    {loading ? <Skeleton variant="account" /> : user ? (
       profile?.active ? <div className="account-layout">
         <aside className="panel profile-card">
           <div className="profile-mobile-heading">
