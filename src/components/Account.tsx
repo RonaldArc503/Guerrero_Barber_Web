@@ -196,7 +196,7 @@ export default function Account() {
       </div>
     ) : <div className="panel auth-panel account-guest">
       {mode !== 'reset' && <>
-        <GoogleButton label={loading ? 'Preparando Google…' : 'Continuar con Google'} disabled={busy || !interactive || !googleReady} onClick={() => void continueWithGoogle(false)} />
+        <GoogleButton label="Continuar con Google" disabled={busy || !interactive || !googleReady} onClick={() => void continueWithGoogle(false)} />
         <p className="auth-divider">o usa tu correo</p>
       </>}
       <div className="auth-tabs" aria-label="Acceso a la cuenta">
