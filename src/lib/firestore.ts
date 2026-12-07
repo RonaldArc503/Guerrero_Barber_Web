@@ -1,5 +1,5 @@
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
-import type { SnapshotMetadata, Unsubscribe } from 'firebase/firestore';
+import type { FirestoreError, SnapshotMetadata, Unsubscribe } from 'firebase/firestore';
 import { app, local } from './firebase';
 
 export const db = app ? getFirestore(app) : null;
@@ -9,9 +9,10 @@ if (local && db) connectFirestoreEmulator(db, '127.0.0.1', 8280);
 export { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where } from 'firebase/firestore';
 
 export function listenWithRetry<T extends { metadata: SnapshotMetadata }>(
-  listen: (next: (snapshot: T) => void, fail: () => void) => Unsubscribe,
+  listen: (next: (snapshot: T) => void, fail: (error: FirestoreError) => void) => Unsubscribe,
   next: (snapshot: T) => void,
-  fail: () => void,
+  fail: (error: FirestoreError, previousFailures: number) => void,
+  keepTrying?: () => boolean,
 ) {
   let unsubscribe: Unsubscribe | undefined;
   let timer: number | undefined;
@@ -28,13 +29,17 @@ export function listenWithRetry<T extends { metadata: SnapshotMetadata }>(
         disconnected = false;
       }
       next(snapshot);
-    }, () => {
+    }, error => {
       disconnected = true;
-      fail();
+      fail(error, failures);
       // Firestore stops delivering updates after it calls the listener's error handler.
-      if (failures < 3) {
-        timer = window.setTimeout(start, 1000 * 2 ** failures);
-        failures++;
+      const quickRetry = failures < 3;
+      if (quickRetry || keepTrying?.()) {
+        const delay = 1000 * 2 ** Math.min(failures, 4);
+        failures += 1;
+        timer = window.setTimeout(() => {
+          if (quickRetry || keepTrying?.()) start();
+        }, delay);
       }
     });
   }
@@ -45,15 +50,17 @@ export function listenWithRetry<T extends { metadata: SnapshotMetadata }>(
   }
 
   function reconnect() {
-    if (disconnected) retry();
+    if (disconnected && !document.hidden) retry();
   }
 
   window.addEventListener('online', reconnect);
+  if (keepTrying) document.addEventListener('visibilitychange', reconnect);
   start();
   return {
     retry,
     stop() {
       window.removeEventListener('online', reconnect);
+      if (keepTrying) document.removeEventListener('visibilitychange', reconnect);
       window.clearTimeout(timer);
       unsubscribe?.();
     },

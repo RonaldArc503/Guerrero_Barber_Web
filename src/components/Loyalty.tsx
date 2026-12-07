@@ -12,13 +12,13 @@ export default function Loyalty() {
     <span>{error}</span>
     {user && <button className="text-link" type="button" onClick={retryAccountProfile}>Reintentar</button>}
   </div>;
+  if (loading) return <Skeleton variant="loyalty" />;
   if (!user) return <section className="club-frame club-unlock loyalty-guest">
     <span className="club-lock" aria-hidden="true"><LockKeyhole size={27} /></span>
     <h2>Tu tarjeta de Lealtad</h2>
     <p>Inicia sesión para ver tu tarjeta, tus sellos y tu código QR.</p>
     <a className="btn btn-primary" href={accountHref('/lealtad/')} data-astro-reload>Iniciar sesión <ArrowRight size={18} /></a>
   </section>;
-  if (loading) return <Skeleton variant="loyalty" delay={180} />;
   if (!profile?.active) return <p className="panel state">Necesitas un perfil activo para entrar al Club. <a className="text-link" href="/cuenta/">Ver mi cuenta</a></p>;
   if (profile.role !== 'client') return <p className="panel state">La tarjeta de lealtad y Mi QR están disponibles para clientes. Para registrar visitas, usa la app Android.</p>;
   return <Suspense fallback={<Skeleton variant="loyalty" />}>
