@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { legacyPhotos, mergePhotos, photoKey, publishedPage, serviceFromDocument, serviceSection } from '../src/lib/catalog.ts';
+import { assertCompleteCatalog, legacyPhotos, mergePhotos, photoKey, publishedPage, serviceFromDocument, serviceSection } from '../src/lib/catalog.ts';
 
 const id = 'a'.repeat(32);
+
+test('hosting rejects missing or incomplete gallery data', () => {
+  assert.throws(() => assertCompleteCatalog({ photos: [{}], incomplete: true }), /catálogo de galería está incompleto/);
+  assert.throws(() => assertCompleteCatalog({ photos: [] }), /catálogo de galería está incompleto/);
+  assert.throws(() => assertCompleteCatalog({ incomplete: false }), /catálogo de galería está incompleto/);
+  assert.doesNotThrow(() => assertCompleteCatalog({ photos: [], incomplete: false }));
+});
 
 test('catalog keys match Android and keep the two sources independent', () => {
   const legacy = legacyPhotos({ hombre: {
