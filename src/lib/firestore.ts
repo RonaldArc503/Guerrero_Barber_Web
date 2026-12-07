@@ -6,7 +6,7 @@ export const db = app ? getFirestore(app) : null;
 
 if (local && db) connectFirestoreEmulator(db, '127.0.0.1', 8280);
 
-export { arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where } from 'firebase/firestore';
+export { arrayRemove, arrayUnion, collection, deleteDoc, doc, endAt, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where } from 'firebase/firestore';
 
 export function listenWithRetry<T extends { metadata: SnapshotMetadata }>(
   listen: (next: (snapshot: T) => void, fail: (error: FirestoreError) => void) => Unsubscribe,
@@ -50,17 +50,17 @@ export function listenWithRetry<T extends { metadata: SnapshotMetadata }>(
   }
 
   function reconnect() {
-    if (disconnected && !document.hidden) retry();
+    if (disconnected && !document.hidden && navigator.onLine) retry();
   }
 
   window.addEventListener('online', reconnect);
-  if (keepTrying) document.addEventListener('visibilitychange', reconnect);
+  document.addEventListener('visibilitychange', reconnect);
   start();
   return {
     retry,
     stop() {
       window.removeEventListener('online', reconnect);
-      if (keepTrying) document.removeEventListener('visibilitychange', reconnect);
+      document.removeEventListener('visibilitychange', reconnect);
       window.clearTimeout(timer);
       unsubscribe?.();
     },
