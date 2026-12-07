@@ -33,14 +33,31 @@ const mobileNav = [...mainNav, { name: 'Perfil', href: '/cuenta/', icon: UserRou
         const category = url.searchParams.get('categoria');
         root.toggleAttribute('data-gallery-filter', url.pathname === '/galeria/' && !!category && category !== 'hombre');
       }
-      markGalleryFilter(new URL(location.href), document.documentElement);
+      {
+        const url = new URL(location.href);
+        if (url.searchParams.has('__site_build')) {
+          url.searchParams.delete('__site_build');
+          history.replaceState(history.state, '', url);
+        }
+        markGalleryFilter(url, document.documentElement);
+      }
       document.addEventListener('astro:before-preparation', event => {
         const load = event.loader;
+        const destination = event.to;
         event.loader = async () => {
+          const current = document.documentElement.dataset.siteBuild;
+          const search = destination.search;
+          destination.searchParams.set('__site_build', current);
           await load();
+          if (event.signal.aborted || event.defaultPrevented) return;
           const next = event.newDocument.documentElement.dataset.siteBuild;
           // A full document navigation keeps Firebase instances from different builds apart.
-          if (next !== document.documentElement.dataset.siteBuild) event.preventDefault();
+          if (next !== current) {
+            event.preventDefault();
+            return;
+          }
+          destination.search = search;
+          if (event.to !== destination) event.to.searchParams.delete('__site_build');
         };
       });
       document.addEventListener('astro:before-swap', event => {
