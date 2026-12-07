@@ -1,14 +1,17 @@
 import { lazy, Suspense } from 'react';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
 import Skeleton from './Skeleton';
-import { accountHref, useAccount } from '../lib/account';
+import { accountHref, retryAccountProfile, useAccount } from '../lib/account';
 import '../styles/loyalty-activation.css';
 
 const LoyaltyClub = lazy(() => import('./LoyaltyClub'));
 
 export default function Loyalty() {
   const { loading, user, profile, error } = useAccount();
-  if (error) return <p className="notice" role="alert">{error}</p>;
+  if (error) return <div className="notice" role="alert">
+    <span>{error}</span>
+    {user && <button className="text-link" type="button" onClick={retryAccountProfile}>Reintentar</button>}
+  </div>;
   if (!user) return <section className="club-frame club-unlock loyalty-guest">
     <span className="club-lock" aria-hidden="true"><LockKeyhole size={27} /></span>
     <h2>Tu tarjeta de Lealtad</h2>

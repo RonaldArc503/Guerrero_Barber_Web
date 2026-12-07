@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { User } from 'firebase/auth';
+import type { DocumentSnapshot } from 'firebase/firestore';
 
 export interface Profile {
   name: string;
@@ -14,6 +15,7 @@ type Session = { user: User | null; profile: Profile | null; loading: boolean; e
 const initialSession: Session = { user: null, profile: null, loading: true, error: '' };
 let session = initialSession;
 let started = false;
+let retryProfile: (() => void) | undefined;
 const listeners = new Set<() => void>();
 
 function publish(next: Session) {
@@ -38,12 +40,20 @@ async function observeSession() {
       if (isCurrent()) publish({ user, profile: null, loading: false, error: 'No pudimos leer tu perfil.' });
     }
     try {
-      const { db, doc, onSnapshot } = await import('./firestore');
+      const { db, doc, listenWithRetry, onSnapshot } = await import('./firestore');
       if (!isCurrent()) return;
       if (!db) { onFailure(); return; }
-      stopProfile = onSnapshot(doc(db, 'users', user.uid), { includeMetadataChanges: true }, snapshot => {
+      const profileRef = doc(db, 'users', user.uid);
+      const watcher = listenWithRetry<DocumentSnapshot>((next, fail) =>
+        onSnapshot(profileRef, { includeMetadataChanges: true }, next, fail), snapshot => {
         if (!isCurrent() || snapshot.metadata.hasPendingWrites) return;
         const row = snapshot.data();
+        if (!row && snapshot.metadata.fromCache) {
+          if (!session.profile && !session.error) {
+            publish({ user, profile: null, loading: false, error: 'Esperando conexión para consultar tu perfil.' });
+          }
+          return;
+        }
         const profile: Profile | null = row ? {
           name: typeof row.name === 'string' && row.name.trim() ? row.name : user.displayName || 'Cliente',
           email: user.email || '',
@@ -53,6 +63,8 @@ async function observeSession() {
         } : null;
         publish({ user, profile, loading: false, error: '' });
       }, onFailure);
+      retryProfile = watcher.retry;
+      stopProfile = () => { retryProfile = undefined; watcher.stop(); };
     } catch {
       onFailure();
     }
@@ -87,6 +99,10 @@ const getServerSession = () => initialSession;
 
 export function useAccount() {
   return useSyncExternalStore(subscribe, getSession, getServerSession);
+}
+
+export function retryAccountProfile() {
+  retryProfile?.();
 }
 
 export async function saveFavorite(uid: string, key: string, selected: boolean) {
