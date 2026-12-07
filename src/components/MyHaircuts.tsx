@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Images, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, Images, Trash2 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { accountHref, useAccount } from '../lib/account';
 import { collection, db, doc, getDocs, limit, onSnapshot, orderBy, query, startAfter } from '../lib/firestore';
 import { deleteHaircut, parseHaircut, saveHaircut, setHaircutPublished } from '../lib/haircuts';
 import type { PendingHaircut } from '../lib/haircuts';
+import { importHaircutPhoto } from '../lib/haircut-image';
 import { groupHaircuts, HAIRCUTS_PER_WEEK, haircutDate, haircutWeek, haircutWeekLabel } from '../lib/haircut-weeks';
 import type { Haircut } from '../lib/haircut-weeks';
 import { cloudImage } from '../lib/cloud-image';
@@ -16,7 +17,7 @@ import Skeleton from './Skeleton';
 const pageSize = 30;
 type Cursor = QueryDocumentSnapshot<DocumentData>;
 type Page = { photos: Haircut[]; cursor: Cursor | undefined };
-type Draft = PendingHaircut & { preview: string };
+type CaptureMode = 'camera' | 'gallery';
 
 function readPage(documents: Cursor[]): Page {
   return {
@@ -49,8 +50,10 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   const [readError, setReadError] = useState<'history' | 'pagination'>();
   const [retry, setRetry] = useState(0);
   const [currentWeek, setCurrentWeek] = useState(() => haircutWeek(Date.now()));
-  const [camera, setCamera] = useState(false);
-  const [draft, setDraft] = useState<Draft>();
+  const [mode, setMode] = useState<CaptureMode>();
+  const [draft, setDraft] = useState<PendingHaircut>();
+  const [preview, setPreview] = useState('');
+  const [preparing, setPreparing] = useState(false);
   const [saving, setSaving] = useState('');
   const [saveError, setSaveError] = useState('');
   const [message, setMessage] = useState('');
@@ -60,8 +63,12 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   const [actionError, setActionError] = useState('');
   const [confirm, setConfirm] = useState(false);
   const headKey = useRef('');
+  const captureDialog = useRef<HTMLDialogElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
   const cursor = older ? older.cursor : head?.cursor;
-  const preview = draft?.preview;
+  const captureOpen = mode !== undefined;
+  const hasDraft = draft !== undefined;
+  const busy = preparing || Boolean(saving);
   const photos = [...new Map([...(older?.photos ?? []), ...(head?.photos ?? [])].map(photo => [photo.id, photo])).values()]
     .sort((a, b) => b.createdAt - a.createdAt);
   const weeks = groupHaircuts(photos, currentWeek);
@@ -88,11 +95,28 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
     return () => clearInterval(timer);
   }, []);
 
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  useEffect(() => {
+    const dialog = captureDialog.current;
+    if (!captureOpen || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [captureOpen]);
+
+  useEffect(() => {
+    if (mode) captureDialog.current?.querySelector('h2')?.focus();
+  }, [mode, hasDraft]);
+
+  useEffect(() => {
+    if (!draft) { setPreview(''); return; }
+    const url = URL.createObjectURL(draft.image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [draft]);
 
   useEffect(() => {
     if (draft && !saving && head?.photos.some(photo => photo.id === draft.id)) {
       setDraft(undefined);
+      setMode(undefined);
       setSaveError('');
       setMessage('Foto guardada en Mis cortes.');
     }
@@ -122,10 +146,40 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
     }
   }
 
-  function capture(image: Blob) {
-    setCamera(false);
+  function openCamera() {
+    setDraft(undefined);
     setSaveError('');
-    setDraft({ id: crypto.randomUUID(), image, preview: URL.createObjectURL(image) });
+    setMessage('');
+    setMode('camera');
+  }
+
+  function closeCapture() {
+    if (busy) return;
+    setMode(undefined);
+    setDraft(undefined);
+    setSaveError('');
+  }
+
+  function prepareDraft(image: Blob) {
+    setDraft({ id: crypto.randomUUID(), image });
+  }
+
+  async function choosePhoto(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || busy || full || !head) return;
+    setMode('gallery');
+    setDraft(undefined);
+    setMessage('');
+    setSaveError('');
+    setPreparing(true);
+    try {
+      prepareDraft(await importHaircutPhoto(file));
+    } catch {
+      setSaveError('No pudimos abrir esa imagen. Prueba con una foto JPG o PNG.');
+    } finally {
+      setPreparing(false);
+    }
   }
 
   async function save() {
@@ -138,6 +192,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
       setHead(previous => previous && !previous.photos.some(item => item.id === photo.id)
         ? { ...previous, photos: [photo, ...previous.photos] } : previous);
       setDraft(undefined);
+      setMode(undefined);
       setMessage('Foto guardada en Mis cortes.');
     } catch (error) {
       setSaveError(errorText(error, 'No pudimos guardar la foto.'));
@@ -185,26 +240,61 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   }
 
   return <>
-    <div className="cut-summary panel">
-      <div><h2>Esta semana</h2>{head && <p role="status">{count} de {HAIRCUTS_PER_WEEK} fotos guardadas</p>}</div>
-      <button className="btn btn-primary" type="button" disabled={!head || full || camera || Boolean(draft)}
-        onClick={() => { setCamera(true); setMessage(''); }}><Camera size={19} aria-hidden="true" /> Abrir cámara</button>
-      {full && <p className="cut-limit">Alcanzaste el límite de esta semana. Se renueva el lunes.</p>}
-    </div>
-    {camera && <HaircutCamera onCapture={capture} onCancel={() => setCamera(false)} />}
-    {draft && <div className="cut-capture panel">
-      <img src={draft.preview} alt="Vista previa de tu corte" />
-      {saving && <p role="status">{saving}</p>}
-      {saveError && <p className="notice" role="alert">{saveError}</p>}
-      <div className="cut-actions">
-        <button className="btn btn-primary" type="button" disabled={Boolean(saving) || full} onClick={() => void save()}>
-          {saveError ? 'Reintentar guardado' : 'Guardar foto'}
-        </button>
-        <button className="btn btn-outline" type="button" disabled={Boolean(saving)}
-          onClick={() => { setDraft(undefined); setSaveError(''); if (!full) setCamera(true); }}>Volver a tomar</button>
-        <button className="text-link" type="button" disabled={Boolean(saving)} onClick={() => { setDraft(undefined); setSaveError(''); }}>Cancelar</button>
+    <input ref={galleryInput} type="file" accept="image/*" hidden onChange={event => void choosePhoto(event.currentTarget)} />
+    <section className="cut-summary panel" aria-labelledby="cut-current-week">
+      <div className="cut-summary-top">
+        <div><h2 id="cut-current-week">Esta semana</h2><p>{haircutWeekLabel(currentWeek)}</p></div>
+        {head && <div className="cut-quota">
+          <div className="cut-slots" aria-hidden="true">
+            {Array.from({ length: HAIRCUTS_PER_WEEK }, (_, index) => <span key={index} data-filled={index < count} />)}
+          </div>
+          <p role="status">{count} de {HAIRCUTS_PER_WEEK} fotos guardadas</p>
+        </div>}
       </div>
-    </div>}
+      <div className="cut-summary-actions">
+        <button className="btn btn-primary" type="button" disabled={!head || full}
+          onClick={openCamera}><Camera size={19} aria-hidden="true" /> Tomar foto</button>
+        <button className="btn btn-outline" type="button" disabled={!head || full}
+          onClick={() => galleryInput.current?.click()}><Images size={19} aria-hidden="true" /> Elegir de galería</button>
+      </div>
+      {full && <p className="cut-limit">Semana completa. Elimina una foto para liberar espacio.</p>}
+    </section>
+    <dialog ref={captureDialog} className="cut-capture" aria-labelledby="cut-capture-title" onCancel={event => {
+      event.preventDefault();
+      closeCapture();
+    }}>
+      {captureOpen && <>
+        <header className="cut-capture-header">
+          <button className="icon-btn" type="button" aria-label="Volver a Mis cortes" disabled={busy} onClick={closeCapture}>
+            <ArrowLeft size={22} aria-hidden="true" />
+          </button>
+          <h2 id="cut-capture-title" tabIndex={-1}>{draft ? 'Revisar foto' : mode === 'camera' ? 'Tomar foto' : 'Elegir de galería'}</h2>
+          <span>{count} de {HAIRCUTS_PER_WEEK}</span>
+        </header>
+        {mode === 'camera' && !draft
+          ? <HaircutCamera onCapture={prepareDraft} onChoose={() => galleryInput.current?.click()} />
+          : <>
+            <div className="cut-camera-stage">
+              {draft && preview && <img src={preview} alt="Vista previa de tu corte" />}
+              {preparing && <p className="cut-camera-status" role="status">Preparando la foto…</p>}
+            </div>
+            <div className="cut-review">
+              {saving && <p role="status">{saving}</p>}
+              {saveError && <p className="notice" role="alert">{saveError}</p>}
+              {full && <p role="status">Semana completa. Vuelve al historial para liberar espacio.</p>}
+              <div className="cut-review-actions">
+                {draft && <button className="btn btn-primary" type="button" disabled={busy || full} onClick={() => void save()}>
+                  {saveError ? 'Reintentar guardado' : 'Guardar foto'}
+                </button>}
+                <button className="btn btn-outline" type="button" disabled={busy || full}
+                  onClick={mode === 'camera' ? openCamera : () => galleryInput.current?.click()}>
+                  {mode === 'camera' ? 'Volver a tomar' : draft ? 'Elegir otra foto' : 'Elegir foto'}
+                </button>
+              </div>
+            </div>
+          </>}
+      </>}
+    </dialog>
     {message && <p className="notice" role="status">{message}</p>}
     {readError && <div className="notice" role="alert">
       <span>{readError === 'pagination' ? 'No pudimos cargar más fotos.' : 'No pudimos cargar tus cortes.'}</span>
@@ -214,10 +304,11 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
       }}>Reintentar</button>
     </div>}
     {!head && !readError && <Skeleton variant="gallery" delay={180} />}
-    {head && !photos.length && <div className="panel state"><Images size={26} aria-hidden="true" /><p>Tus fotos aparecerán aquí cuando guardes tu primer corte.</p></div>}
+    <h2 className="cut-history-heading">Historial por semana</h2>
+    {head && !photos.length && <div className="panel state"><Images size={26} aria-hidden="true" /><p>Aún no has registrado cortes.</p></div>}
     {weeks.map(([start, items]) => <section className="cut-week" key={start} aria-labelledby={'cut-week-' + start}>
       <div className="cut-week-heading">
-        <h2 id={'cut-week-' + start}>{haircutWeekLabel(start)}</h2>
+        <h3 id={'cut-week-' + start}>{haircutWeekLabel(start)}</h3>
         <p>{items.length === 1 ? '1 foto' : `${items.length} fotos`}</p>
       </div>
       <div className="cut-week-grid">
