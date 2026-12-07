@@ -36,17 +36,20 @@ async function observeSession() {
 
   async function observeProfile(user: User, current: number) {
     const isCurrent = () => current === generation && firebaseAuth.currentUser?.uid === user.uid;
+    let refreshedToken = false;
+    retryProfile = undefined;
     function onFailure() {
       if (isCurrent()) publish({ user, profile: null, loading: false, error: 'No pudimos leer tu perfil.' });
     }
     try {
       const { db, doc, listenWithRetry, onSnapshot } = await import('./firestore');
       if (!isCurrent()) return;
-      if (!db) { onFailure(); return; }
+      if (!db) throw new Error('Firestore no disponible');
       const profileRef = doc(db, 'users', user.uid);
       const watcher = listenWithRetry<DocumentSnapshot>((next, fail) =>
         onSnapshot(profileRef, { includeMetadataChanges: true }, next, fail), snapshot => {
         if (!isCurrent() || snapshot.metadata.hasPendingWrites) return;
+        if (!snapshot.metadata.fromCache) refreshedToken = false;
         const row = snapshot.data();
         if (!row && snapshot.metadata.fromCache) {
           if (!session.profile && !session.error) {
@@ -62,10 +65,22 @@ async function observeSession() {
           favorites: Array.isArray(row.favoritePhotoIds) ? row.favoritePhotoIds.filter((id: unknown): id is string => typeof id === 'string') : [],
         } : null;
         publish({ user, profile, loading: false, error: '' });
-      }, onFailure);
+      }, (error, previousFailures) => {
+        if (!isCurrent()) return;
+        const accessFailed = error.code === 'permission-denied' || error.code === 'unauthenticated';
+        if (accessFailed && !refreshedToken) {
+          refreshedToken = true;
+          void user.getIdToken(true).catch(() => {});
+        }
+        if (accessFailed && session.profile) {
+          publish({ user, profile: null, loading: true, error: '' });
+        }
+        if (previousFailures >= 2 && !session.profile) onFailure();
+      }, () => isCurrent() && listeners.size > 0 && !document.hidden && navigator.onLine);
       retryProfile = watcher.retry;
       stopProfile = () => { retryProfile = undefined; watcher.stop(); };
     } catch {
+      if (isCurrent()) retryProfile = () => { void observeProfile(user, current); };
       onFailure();
     }
   }
@@ -73,11 +88,13 @@ async function observeSession() {
   const stopAuth = onAuthStateChanged(firebaseAuth, user => {
     stopProfile?.();
     stopProfile = undefined;
+    retryProfile = undefined;
     const current = ++generation;
     publish({ user, profile: null, loading: Boolean(user), error: '' });
     if (user) void observeProfile(user, current);
   }, () => {
     stopProfile?.();
+    retryProfile = undefined;
     generation++;
     publish({ ...initialSession, loading: false, error: 'No pudimos comprobar tu sesión.' });
   });
@@ -86,10 +103,13 @@ async function observeSession() {
 }
 
 function subscribe(listener: () => void) {
+  const wasUnused = listeners.size === 0;
   listeners.add(listener);
   if (!started) {
     started = true;
     void observeSession().catch(() => publish({ ...initialSession, loading: false, error: 'No pudimos comprobar tu sesión.' }));
+  } else if (wasUnused && session.error) {
+    retryProfile?.();
   }
   return () => { listeners.delete(listener); };
 }
