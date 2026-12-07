@@ -18,7 +18,7 @@ const activeNav = (href: string) => path === href ? 'page' : href === '/games/' 
 const mobileNav = [...mainNav, { name: 'Perfil', href: '/cuenta/', icon: UserRound }];
 ---
 <!doctype html>
-<html lang="es-SV" transition:animate="none">
+<html lang="es-SV" data-site-build={import.meta.env.PUBLIC_SITE_BUILD} transition:animate="none">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -34,6 +34,15 @@ const mobileNav = [...mainNav, { name: 'Perfil', href: '/cuenta/', icon: UserRou
         root.toggleAttribute('data-gallery-filter', url.pathname === '/galeria/' && !!category && category !== 'hombre');
       }
       markGalleryFilter(new URL(location.href), document.documentElement);
+      document.addEventListener('astro:before-preparation', event => {
+        const load = event.loader;
+        event.loader = async () => {
+          await load();
+          const next = event.newDocument.documentElement.dataset.siteBuild;
+          // A full document navigation keeps Firebase instances from different builds apart.
+          if (next !== document.documentElement.dataset.siteBuild) event.preventDefault();
+        };
+      });
       document.addEventListener('astro:before-swap', event => {
         const root = event.newDocument.documentElement;
         markGalleryFilter(event.to, root);
