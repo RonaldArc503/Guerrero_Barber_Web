@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, SwitchCamera } from 'lucide-react';
+import { Camera, Images, SwitchCamera } from 'lucide-react';
+import { haircutJpeg } from '../lib/haircut-image';
 
-export default function HaircutCamera({ onCapture, onCancel }: { onCapture: (photo: Blob) => void; onCancel: () => void }) {
+export default function HaircutCamera({ onCapture, onChoose }: { onCapture: (photo: Blob) => void; onChoose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
+  const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState('');
   const [ready, setReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -25,7 +27,7 @@ export default function HaircutCamera({ onCapture, onCancel }: { onCapture: (pho
       if (!document.hidden) return;
       stop();
       setReady(false);
-      setStatus('La cámara se cerró al cambiar de pestaña. Vuelve a abrirla para continuar.');
+      setStatus('La cámara se pausó. Puedes reabrirla para continuar.');
     }
     setReady(false);
     setStatus('');
@@ -44,35 +46,42 @@ export default function HaircutCamera({ onCapture, onCancel }: { onCapture: (pho
       setStatus(error.name === 'NotAllowedError' ? 'Permite el acceso a la cámara para tomar la foto.' : 'No pudimos abrir la cámara.');
     });
     return () => { document.removeEventListener('visibilitychange', pauseWhenHidden); stop(); };
-  }, [facingMode]);
+  }, [facingMode, attempt]);
 
-  function capture() {
+  async function capture() {
     const target = video.current;
     if (!ready || capturing || !target?.videoWidth || !target.videoHeight) return;
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1600 / Math.max(target.videoWidth, target.videoHeight));
-    canvas.width = Math.round(target.videoWidth * scale);
-    canvas.height = Math.round(target.videoHeight * scale);
-    const context = canvas.getContext('2d');
-    if (!context) { setStatus('No pudimos preparar la foto.'); return; }
     setCapturing(true);
-    context.drawImage(target, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(blob => {
-      if (!target.isConnected) return;
-      setCapturing(false);
-      if (blob?.size) onCapture(blob);
-      else setStatus('No pudimos capturar la foto. Inténtalo de nuevo.');
-    }, 'image/jpeg', 0.9);
+    setStatus('');
+    try {
+      const photo = await haircutJpeg(target, target.videoWidth, target.videoHeight);
+      if (target.isConnected) onCapture(photo);
+    } catch {
+      if (target.isConnected) setStatus('No pudimos capturar la foto. Inténtalo de nuevo.');
+    } finally {
+      if (target.isConnected) setCapturing(false);
+    }
   }
 
-  return <div className="cut-capture panel">
-    <video ref={video} muted autoPlay playsInline aria-label="Vista de la cámara" onLoadedData={() => setReady(true)} />
-    {status ? <p role="alert">{status}</p> : !ready && <p role="status">Abriendo cámara…</p>}
-    <div className="cut-actions">
-      <button className="btn btn-primary" type="button" onClick={capture} disabled={!ready || capturing}><Camera size={18} aria-hidden="true" /> Tomar foto</button>
-      <button className="btn btn-outline" type="button" disabled={!ready || capturing}
-        onClick={() => setFacingMode(facingMode === 'user' ? 'environment' : 'user')}><SwitchCamera size={18} aria-hidden="true" /> Cambiar cámara</button>
-      <button className="text-link" type="button" onClick={onCancel}>Cerrar cámara</button>
+  return <>
+    <div className="cut-camera-stage">
+      <video ref={video} muted autoPlay playsInline aria-label="Vista de la cámara" onPlaying={() => setReady(true)} />
+      {(status || !ready) && <div className="cut-camera-status">
+        {status ? <p role="alert">{status}</p> : <p role="status">Abriendo cámara…</p>}
+        {status && !ready && <button className="btn btn-outline" type="button" onClick={() => setAttempt(value => value + 1)}>Reabrir cámara</button>}
+      </div>}
     </div>
-  </div>;
+    <div className="cut-camera-controls">
+      <button className="cut-camera-tool" type="button" onClick={onChoose} disabled={capturing}>
+        <Images size={23} aria-hidden="true" /><span>Galería</span>
+      </button>
+      <button className="cut-shutter" type="button" onClick={() => void capture()} disabled={!ready || capturing} aria-label="Tomar foto">
+        <Camera size={29} aria-hidden="true" />
+      </button>
+      <button className="cut-camera-tool" type="button" disabled={!ready || capturing}
+        onClick={() => setFacingMode(mode => mode === 'user' ? 'environment' : 'user')}>
+        <SwitchCamera size={23} aria-hidden="true" /><span>Cambiar cámara</span>
+      </button>
+    </div>
+  </>;
 }
