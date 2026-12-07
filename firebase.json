@@ -2,6 +2,7 @@
   "hosting": {
     "target": "web-publica",
     "public": "dist",
+    "predeploy": "node scripts/verify-hosting.mjs",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {

@@ -40,6 +40,13 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+export function assertCompleteCatalog(value: unknown) {
+  const { photos, incomplete } = record(value);
+  if (!Array.isArray(photos) || incomplete !== false) {
+    throw new Error('El catálogo de galería está incompleto. Reintenta cuando ambas fuentes estén disponibles.');
+  }
+}
+
 export function parsePhoto(id: string, category: string, value: unknown, cloud = ''): Photo | undefined {
   const row = record(value);
   if (!id || !category || row.active === false || typeof row.imageUrl !== 'string') return;

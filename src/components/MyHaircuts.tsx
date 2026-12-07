@@ -3,7 +3,7 @@ import { ArrowLeft, Camera, Images, Trash2 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { accountHref, useAccount } from '../lib/account';
-import { collection, db, doc, getDocs, limit, onSnapshot, orderBy, query, startAfter } from '../lib/firestore';
+import { collection, db, doc, endAt, getDocsFromServer, limit, onSnapshot, orderBy, query, startAfter } from '../lib/firestore';
 import { deleteHaircut, parseHaircut, saveHaircut, setHaircutPublished } from '../lib/haircuts';
 import type { PendingHaircut } from '../lib/haircuts';
 import { importHaircutPhoto } from '../lib/haircut-image';
@@ -16,15 +16,9 @@ import Skeleton from './Skeleton';
 
 const pageSize = 30;
 type Cursor = QueryDocumentSnapshot<DocumentData>;
-type Page = { photos: Haircut[]; cursor: Cursor | undefined };
+type HistoryRange = { end?: Cursor };
+type Page = { photos: Haircut[]; cursor?: Cursor; range?: HistoryRange };
 type CaptureMode = 'camera' | 'gallery';
-
-function readPage(documents: Cursor[]): Page {
-  return {
-    photos: documents.flatMap(row => parseHaircut(row.id, row.data()) ?? []),
-    cursor: documents.length === pageSize ? documents.at(-1) : undefined,
-  };
-}
 
 const errorText = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
 
@@ -44,8 +38,8 @@ export default function MyHaircuts() {
 }
 
 function HaircutHistory({ user, name }: { user: User; name: string }) {
-  const [head, setHead] = useState<Page>();
-  const [older, setOlder] = useState<Page>();
+  const [page, setPage] = useState<Page>();
+  const [range, setRange] = useState<HistoryRange>();
   const [pageLoading, setPageLoading] = useState(false);
   const [readError, setReadError] = useState<'history' | 'pagination'>();
   const [retry, setRetry] = useState(0);
@@ -62,15 +56,14 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   const [action, setAction] = useState(false);
   const [actionError, setActionError] = useState('');
   const [confirm, setConfirm] = useState(false);
-  const headKey = useRef('');
   const captureDialog = useRef<HTMLDialogElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
-  const cursor = older ? older.cursor : head?.cursor;
+  const cursor = page?.cursor;
+  const paging = pageLoading || page?.range !== range;
   const captureOpen = mode !== undefined;
   const hasDraft = draft !== undefined;
   const busy = preparing || Boolean(saving);
-  const photos = [...new Map([...(older?.photos ?? []), ...(head?.photos ?? [])].map(photo => [photo.id, photo])).values()]
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const photos = page?.photos ?? [];
   const weeks = groupHaircuts(photos, currentWeek);
   const count = weeks.find(([week]) => week === currentWeek)?.[1].length ?? 0;
   const full = count >= HAIRCUTS_PER_WEEK;
@@ -79,16 +72,19 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
 
   useEffect(() => {
     if (!db) { setReadError('history'); return; }
-    const feed = query(collection(db, 'users', user.uid, 'haircuts'), orderBy('createdAt', 'desc'), limit(pageSize));
-    return onSnapshot(feed, snapshot => {
-      const next = readPage(snapshot.docs);
-      const nextKey = snapshot.docs.at(-1)?.id ?? '';
-      if (headKey.current !== nextKey) setOlder(undefined);
-      headKey.current = nextKey;
-      setHead(next);
-      setReadError(undefined);
+    const history = query(collection(db, 'users', user.uid, 'haircuts'), orderBy('createdAt', 'desc'));
+    const feed = range ? (range.end ? query(history, endAt(range.end)) : history) : query(history, limit(pageSize));
+    return onSnapshot(feed, { includeMetadataChanges: true }, snapshot => {
+      // A newly expanded range may only be partially present in the local cache.
+      if (range && snapshot.metadata.fromCache) return;
+      setPage({
+        photos: snapshot.docs.flatMap(row => parseHaircut(row.id, row.data()) ?? []),
+        cursor: range ? range.end : snapshot.size === pageSize ? snapshot.docs.at(-1) : undefined,
+        range,
+      });
+      setReadError(error => error === 'history' ? undefined : error);
     }, () => setReadError('history'));
-  }, [user.uid, retry]);
+  }, [user.uid, range, retry]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentWeek(haircutWeek(Date.now())), 30_000);
@@ -114,13 +110,13 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   }, [draft]);
 
   useEffect(() => {
-    if (draft && !saving && head?.photos.some(photo => photo.id === draft.id)) {
+    if (draft && !saving && page?.photos.some(photo => photo.id === draft.id)) {
       setDraft(undefined);
       setMode(undefined);
       setSaveError('');
       setMessage('Foto guardada en Mis cortes.');
     }
-  }, [draft, head, saving]);
+  }, [draft, page, saving]);
 
   useEffect(() => {
     setPublished(undefined);
@@ -131,14 +127,13 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   }, [user.uid, selection]);
 
   async function more() {
-    if (!db || !cursor || pageLoading) return;
-    const key = headKey.current;
+    if (!db || !cursor || paging) return;
     setPageLoading(true);
     setReadError(undefined);
     try {
-      const next = readPage((await getDocs(query(collection(db, 'users', user.uid, 'haircuts'),
-        orderBy('createdAt', 'desc'), startAfter(cursor), limit(pageSize)))).docs);
-      if (headKey.current === key) setOlder({ ...next, photos: [...(older?.photos ?? []), ...next.photos] });
+      const next = await getDocsFromServer(query(collection(db, 'users', user.uid, 'haircuts'),
+        orderBy('createdAt', 'desc'), startAfter(cursor), limit(pageSize + 1)));
+      setRange(next.size > pageSize ? { end: next.docs[pageSize - 1] } : {});
     } catch {
       setReadError('pagination');
     } finally {
@@ -167,7 +162,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
   async function choosePhoto(input: HTMLInputElement) {
     const file = input.files?.[0];
     input.value = '';
-    if (!file || busy || full || !head) return;
+    if (!file || busy || full || !page) return;
     setMode('gallery');
     setDraft(undefined);
     setMessage('');
@@ -189,7 +184,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
     setMessage('');
     try {
       const photo = await saveHaircut(user, draft, setSaving);
-      setHead(previous => previous && !previous.photos.some(item => item.id === photo.id)
+      setPage(previous => previous && !previous.photos.some(item => item.id === photo.id)
         ? { ...previous, photos: [photo, ...previous.photos] } : previous);
       setDraft(undefined);
       setMode(undefined);
@@ -224,8 +219,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
       if (remove) {
         await deleteHaircut(user, viewing.id);
         setSelection('');
-        setOlder(previous => previous && { ...previous, photos: previous.photos.filter(photo => photo.id !== viewing.id) });
-        setHead(previous => previous && { ...previous, photos: previous.photos.filter(photo => photo.id !== viewing.id) });
+        setPage(previous => previous && { ...previous, photos: previous.photos.filter(photo => photo.id !== viewing.id) });
         setMessage('Foto eliminada.');
       } else {
         await setHaircutPublished(user, viewing, name, !published);
@@ -244,7 +238,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
     <section className="cut-summary panel" aria-labelledby="cut-current-week">
       <div className="cut-summary-top">
         <div><h2 id="cut-current-week">Esta semana</h2><p>{haircutWeekLabel(currentWeek)}</p></div>
-        {head && <div className="cut-quota">
+        {page && <div className="cut-quota">
           <div className="cut-slots" aria-hidden="true">
             {Array.from({ length: HAIRCUTS_PER_WEEK }, (_, index) => <span key={index} data-filled={index < count} />)}
           </div>
@@ -252,9 +246,9 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
         </div>}
       </div>
       <div className="cut-summary-actions">
-        <button className="btn btn-primary" type="button" disabled={!head || full}
+        <button className="btn btn-primary" type="button" disabled={!page || full}
           onClick={openCamera}><Camera size={19} aria-hidden="true" /> Tomar foto</button>
-        <button className="btn btn-outline" type="button" disabled={!head || full}
+        <button className="btn btn-outline" type="button" disabled={!page || full}
           onClick={() => galleryInput.current?.click()}><Images size={19} aria-hidden="true" /> Elegir de galería</button>
       </div>
       {full && <p className="cut-limit">Semana completa. Elimina una foto para liberar espacio.</p>}
@@ -303,9 +297,9 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
         else { setReadError(undefined); setRetry(retry + 1); }
       }}>Reintentar</button>
     </div>}
-    {!head && !readError && <Skeleton variant="gallery" delay={180} />}
+    {!page && !readError && <Skeleton variant="gallery" delay={180} />}
     <h2 className="cut-history-heading">Historial por semana</h2>
-    {head && !photos.length && <div className="panel state"><Images size={26} aria-hidden="true" /><p>Aún no has registrado cortes.</p></div>}
+    {page && !photos.length && <div className="panel state"><Images size={26} aria-hidden="true" /><p>Aún no has registrado cortes.</p></div>}
     {weeks.map(([start, items]) => <section className="cut-week" key={start} aria-labelledby={'cut-week-' + start}>
       <div className="cut-week-heading">
         <h3 id={'cut-week-' + start}>{haircutWeekLabel(start)}</h3>
@@ -320,7 +314,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
         </button>)}
       </div>
     </section>)}
-    {cursor && <button className="btn btn-outline" type="button" disabled={pageLoading} onClick={() => void more()}>{pageLoading ? 'Cargando…' : 'Ver semanas anteriores'}</button>}
+    {cursor && <button className="btn btn-outline" type="button" disabled={paging} onClick={() => void more()}>{paging ? 'Cargando…' : 'Ver semanas anteriores'}</button>}
     {viewing && selectedWeek && <PhotoViewer photo={{ ...viewing, category: 'mis_cortes', title: 'Foto de mi corte' }}
       subtitle={haircutWeekLabel(selectedWeek[0])} busy={action} error={actionError} onClose={() => select('')}
       onStep={selectedWeek[1].length > 1 ? step : undefined}
