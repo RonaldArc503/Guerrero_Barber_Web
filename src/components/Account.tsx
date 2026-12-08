@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { ArrowRight, LogOut, Settings, UserRound } from 'lucide-react';
 import { authError, createProfile, returnPath, useAccount } from '../lib/account';
+import { loyaltyStaffRole } from '../lib/loyalty-access';
 
 const Favorites = lazy(() => import('./AccountFavorites'));
 
@@ -172,6 +173,7 @@ export default function Account() {
           </div>
           {profile.role === 'client' && <a className="text-link profile-loyalty-link" href="/lealtad/">Mi lealtad <ArrowRight size={16} aria-hidden="true" /></a>}
           {profile.role === 'client' && <a className="text-link profile-loyalty-link" href="/mis-cortes/">Mis cortes <ArrowRight size={16} aria-hidden="true" /></a>}
+          {loyaltyStaffRole(profile.role) && <a className="btn btn-primary" href="/lealtad/">Registrar visita por QR <ArrowRight size={16} aria-hidden="true" /></a>}
           <div id="profile-settings" className="profile-settings" data-open={settingsOpen}>
             {hasGoogle ? <p>Google vinculado</p> : <GoogleButton label="Vincular Google" disabled={busy || !googleReady} onClick={() => void continueWithGoogle(true)} />}
             <button type="button" className="btn btn-outline" disabled={busy} onClick={logout}><LogOut size={16} aria-hidden="true" /> Cerrar sesión</button>
