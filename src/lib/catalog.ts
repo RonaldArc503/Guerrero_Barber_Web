@@ -15,6 +15,8 @@ export interface Service {
   category?: keyof typeof serviceCategories;
 }
 
+export interface GalleryCategory { id: string; name: string; active: boolean }
+
 export const categories: Record<string, string> = {
   hombre: 'Hombre',
   mis_cortes: 'Barbería',
@@ -24,6 +26,7 @@ export const categories: Record<string, string> = {
   destacados_mundial: 'Destacados',
   mundial: 'Mundial',
   antes_despues: 'Antes/Después',
+  rizados: 'Rizados',
   el_muro: 'El Muro',
 };
 
@@ -57,7 +60,7 @@ export function assertCompleteCatalog(value: unknown) {
 
 export function parsePhoto(id: string, category: string, value: unknown, cloud = ''): Photo | undefined {
   const row = record(value);
-  if (!id || !category || row.active === false || typeof row.imageUrl !== 'string') return;
+  if (!id || !category || row.active === false || row.deletedAt || typeof row.imageUrl !== 'string') return;
   try {
     const url = new URL(row.imageUrl);
     if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com') return;
@@ -72,6 +75,31 @@ export function parsePhoto(id: string, category: string, value: unknown, cloud =
 
 export const LEGACY_CATALOG = 'https://forgedream-default-rtdb.firebaseio.com/photos.json';
 export const PUBLISHED_CATALOG = 'https://microservicio-render.onrender.com/api/gallery';
+function categoryDirectory(rows: unknown): GalleryCategory[] | undefined {
+  if (rows === undefined) return undefined;
+  if (!Array.isArray(rows) || !rows.length) throw new Error('Categorías de galería inválidas.');
+  return rows.map(value => {
+    const { id, name, active } = record(value);
+    if (typeof id !== 'string' || !/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(id) || id === 'el_muro' ||
+      typeof name !== 'string' || !name.trim() || typeof active !== 'boolean') {
+      throw new Error('Categorías de galería inválidas.');
+    }
+    return { id, name, active };
+  });
+}
+
+export function visibleGalleryPhotos(photos: Photo[], directory?: GalleryCategory[]) {
+  const hidden = new Set(directory?.filter(category => !category.active).map(category => category.id));
+  return photos.filter(photo => !hidden.has(photo.category));
+}
+
+export function galleryCategoryChoices(photos: Photo[], directory?: GalleryCategory[]) {
+  const present = new Set(visibleGalleryPhotos(photos, directory).map(photo => photo.category));
+  present.delete('el_muro');
+  const labels = new Map(directory?.map(row => [row.id, row.name]));
+  return [...new Set([...(directory?.map(row => row.id) ?? Object.keys(categories)), ...present])]
+    .filter(id => present.has(id)).map(id => ({ id, name: labels.get(id) ?? categoryName(id) }));
+}
 
 export function legacyPhotos(json: unknown) {
   return Object.entries(record(json)).filter(([category]) => category !== 'el_muro').flatMap(([category, rows]) =>
@@ -95,18 +123,20 @@ export function publishedPage(json: unknown) {
     const photo = parsePhoto('gb_' + id, category, row, 'x5mkmw7u');
     return photo ? [photo] : [];
   });
-  return { photos, next: page.next };
+  return { photos, next: page.next, categories: categoryDirectory(page.categories) };
 }
 
 export async function fetchPublishedPhotos(timeout: number) {
   const photos: Photo[] = [];
   const visited = new Set<string>();
   let cursor: string | null = null;
+  let categories: GalleryCategory[] | undefined;
   do {
     const url: string = PUBLISHED_CATALOG + (cursor ? '?after=' + encodeURIComponent(cursor) : '');
     const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const page = publishedPage(await response.json());
+    if (cursor === null) categories = page.categories;
     photos.push(...page.photos);
     cursor = page.next;
     if (cursor) {
@@ -114,7 +144,7 @@ export async function fetchPublishedPhotos(timeout: number) {
       visited.add(cursor);
     }
   } while (cursor);
-  return photos;
+  return { photos, categories };
 }
 
 export function mergePhotos(...groups: Photo[][]) {

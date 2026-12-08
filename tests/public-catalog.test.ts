@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PUBLISHED_CATALOG } from '../src/lib/catalog.ts';
+import { PUBLISHED_CATALOG, galleryCategoryChoices } from '../src/lib/catalog.ts';
 import { readPublicCatalog } from '../src/lib/public-catalog.ts';
 
 const next = 'a'.repeat(32);
@@ -30,4 +30,33 @@ test('keeps the static catalog when the published source is unavailable', async 
     return new Response(null, { status: 503 });
   });
   assert.deepEqual(await readPublicCatalog(), { ...saved, incomplete: true });
+});
+
+test('shows a category after its first photo, and hides both sources while it is disabled', async t => {
+  let active = true;
+  let hasPhoto = false;
+  let hasLegacyPhoto = false;
+  const directory = () => [
+    { id: 'hombre', name: 'Hombre', active: true },
+    { id: 'rizados', name: 'Rizados', active },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === '/catalogo.json') return Response.json(hasLegacyPhoto
+      ? { ...saved, photos: [...saved.photos, { ...legacy, id: 'legacy-rizado', category: 'rizados' }] }
+      : saved);
+    assert.equal(url, PUBLISHED_CATALOG);
+    return Response.json({ rows: hasPhoto ? [{ ...publishedRow(newest, 6), category: 'rizados' }] : [],
+      categories: directory(), next: null });
+  });
+  const empty = await readPublicCatalog();
+  assert.deepEqual(galleryCategoryChoices(empty.photos, empty.categories).map(row => row.id), ['hombre']);
+  hasPhoto = true;
+  const published = await readPublicCatalog();
+  assert.deepEqual(galleryCategoryChoices(published.photos, published.categories).map(row => row.id), ['hombre', 'rizados']);
+  hasLegacyPhoto = true;
+  active = false;
+  const hidden = await readPublicCatalog();
+  assert.deepEqual(hidden.photos, [legacy]);
+  active = true;
+  assert.equal((await readPublicCatalog()).photos[0].id, 'gb_' + newest);
 });
