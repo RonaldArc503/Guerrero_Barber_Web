@@ -12,7 +12,8 @@ async function fetchPublicCatalog() {
     fetchPublishedPhotos(25_000),
   ]);
   return {
-    photos: mergePhotos(legacy.status === 'fulfilled' ? legacy.value : [], published.status === 'fulfilled' ? published.value : []),
+    photos: mergePhotos(legacy.status === 'fulfilled' ? legacy.value : [], published.status === 'fulfilled' ? published.value.photos : []),
+    categories: published.status === 'fulfilled' ? published.value.categories : undefined,
     incomplete: legacy.status === 'rejected' || published.status === 'rejected',
   };
 }
