@@ -1,7 +1,7 @@
 import type { User } from 'firebase/auth';
-import type { DocumentData } from 'firebase/firestore';
+import { Timestamp, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { auth } from './firebase';
-import { collection, db, doc, getDocsFromServer, limit, query, runTransaction, serverTimestamp, where } from './firestore';
+import { collection, collectionGroup, db, doc, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, startAfter, where } from './firestore';
 import { readClubProgram } from './loyalty';
 import { serviceFromDocument } from './catalog';
 import { visitIntervalMs } from './loyalty-qr';
@@ -19,6 +19,35 @@ function readClient(id: string, row: DocumentData) {
 }
 
 export type LoyaltyClient = ReturnType<typeof readClient>;
+
+export async function readVerifiedScans(uid: string, after?: QueryDocumentSnapshot) {
+  if (!db || auth?.currentUser?.uid !== uid) throw new Error('La sesión cambió.');
+  const pageSize = 25;
+  const snapshot = await getDocsFromServer(query(
+    collectionGroup(db, 'transactions'),
+    where('barberId', '==', uid),
+    where('type', '==', 'EARN'),
+    where('source', '==', 'QR_SCAN'),
+    orderBy('createdAt', 'desc'),
+    ...(after ? [startAfter(after)] : []),
+    limit(pageSize),
+  ));
+  if (auth?.currentUser?.uid !== uid) throw new Error('La sesión cambió.');
+  return {
+    entries: snapshot.docs
+      .filter(doc => /^loyaltyAccounts\/[^/]+\/transactions\/[^/]+$/.test(doc.ref.path))
+      .map(doc => {
+        const row = doc.data();
+        return {
+          id: doc.ref.path,
+          clientName: typeof row.clientName === 'string' && row.clientName.trim() ? row.clientName : 'Cliente',
+          serviceName: typeof row.serviceName === 'string' && row.serviceName.trim() ? row.serviceName : 'Servicio sin nombre',
+          date: row.createdAt instanceof Timestamp ? row.createdAt.toDate() : undefined,
+        };
+      }),
+    next: snapshot.size === pageSize ? snapshot.docs.at(-1) : undefined,
+  };
+}
 
 export function tooSoon(lastVisit: number | null) {
   return lastVisit !== null && Date.now() - lastVisit <= visitIntervalMs;

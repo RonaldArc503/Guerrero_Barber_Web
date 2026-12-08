@@ -172,3 +172,9 @@
 .staff-client { display: grid; gap: 3px }
 .staff-client strong { color: var(--ink); font-size: 1.2rem }
 .loyalty-staff select { width: 100%; min-height: 44px; padding: 8px 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; font: inherit }
+.loyalty-scan-history { margin-top: 16px }
+.loyalty-scan-history ul { width: 100%; margin: 0; padding: 0; list-style: none }
+.loyalty-scan-history li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.loyalty-scan-history strong { color: var(--ink) }
+.loyalty-scan-history time { font-size: .875rem }
+.loyalty-scan-history-actions { display: flex; flex-wrap: wrap; gap: 8px }
