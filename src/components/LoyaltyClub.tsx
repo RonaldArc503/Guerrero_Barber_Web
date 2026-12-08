@@ -4,6 +4,7 @@ import { Check, Gift, LockKeyhole, QrCode, Scissors, X } from 'lucide-react';
 import type { DocumentSnapshot, QuerySnapshot } from 'firebase/firestore';
 import { db, collection, doc, limit, listenWithRetry, onSnapshot, orderBy, query, where } from '../lib/firestore';
 import { CLUB_PROGRAM_PAUSED, CLUB_PROGRAM_UNAVAILABLE, joinClub, qrPayload, readClubProgram } from '../lib/loyalty';
+import { loyaltyTimeZone, registeredLoyaltyVisitToday } from '../lib/loyalty-qr';
 
 interface ClubAccount {
   token: string;
@@ -17,8 +18,7 @@ interface ClubAccount {
 interface Movement { id: string; label: string; date: Date | null; type: string }
 interface Claim { title: string; required: number | null }
 
-const displayDate = new Intl.DateTimeFormat('es-SV', { dateStyle: 'medium', timeZone: 'America/El_Salvador' });
-const dayKey = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'America/El_Salvador' });
+const displayDate = new Intl.DateTimeFormat('es-SV', { dateStyle: 'medium', timeZone: loyaltyTimeZone });
 const rewardLabel = (percent: number) => percent === 100 ? 'Un corte gratis' : percent + '% de descuento';
 
 export default function LoyaltyClub({ uid, name }: { uid: string; name: string }) {
@@ -144,7 +144,7 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
   const currentTarget = program?.requiredVisits ?? account.required;
   const required = account.rewardReady ? account.required ?? currentTarget : currentTarget;
   const completed = required ? Math.min(required, account.completed) : account.completed;
-  const today = account.lastVisit && dayKey.format(account.lastVisit) === dayKey.format(new Date());
+  const today = registeredLoyaltyVisitToday(account.lastVisit?.getTime() ?? null);
   const rewardPercent = rewards[0] ?? account.rewardPercent;
   const prize = rewardPercent === 100 ? 'Corte gratis' : rewardPercent ? rewardLabel(rewardPercent) : 'Recompensa';
   return <div className="loyalty-layout">

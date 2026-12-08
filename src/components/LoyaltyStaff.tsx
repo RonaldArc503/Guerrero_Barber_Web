@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Gift, ScanLine } from 'lucide-react';
+import { Gift, ScanLine, TriangleAlert } from 'lucide-react';
 import { serviceFromDocument, type Service } from '../lib/catalog';
 import { collection, db, getDocsFromServer, limit, query, where } from '../lib/firestore';
-import { lookupLoyaltyClient, redeemLoyaltyReward, registerLoyaltyVisit, tooSoon, type LoyaltyClient } from '../lib/loyalty-staff';
+import { loyaltyTimeZone, registeredLoyaltyVisitToday } from '../lib/loyalty-qr';
+import { lookupLoyaltyClient, redeemLoyaltyReward, registerLoyaltyVisit, VisitAlreadyRegistered, type LoyaltyClient } from '../lib/loyalty-staff';
 import LoyaltyScanner from './LoyaltyScanner';
 import LoyaltyScanHistory from './LoyaltyScanHistory';
+
+const visitTime = new Intl.DateTimeFormat('es-SV', { timeStyle: 'short', timeZone: loyaltyTimeZone });
 
 export default function LoyaltyStaff({ user, name }: { user: User; name: string }) {
   const [scanning, setScanning] = useState(false);
@@ -20,7 +23,9 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
   const [servicesError, setServicesError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
-  const blocked = client && (client.rewardPending || tooSoon(client.lastVisit));
+  const [duplicateNotice, setDuplicateNotice] = useState(false);
+  const alreadyVisited = client && registeredLoyaltyVisitToday(client.lastVisit);
+  const blocked = client && (client.rewardPending || alreadyVisited);
   const canEarn = Boolean(client && !blocked);
 
   useEffect(() => {
@@ -41,7 +46,9 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
     setLoading(true);
     setToken(value);
     try {
-      setClient(await lookupLoyaltyClient(value));
+      const found = await lookupLoyaltyClient(value);
+      setClient(found);
+      setDuplicateNotice(!found.rewardPending && registeredLoyaltyVisitToday(found.lastVisit));
     } catch (reason) {
       const message = reason instanceof Error && reason.name !== 'FirebaseError' ? reason.message : 'No pudimos consultar el QR. Inténtalo de nuevo.';
       setError(message);
@@ -58,6 +65,7 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
     setServiceId('');
     setToken('');
     setError('');
+    setDuplicateNotice(false);
     setScanning(true);
   }
 
@@ -71,10 +79,15 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
         ? await redeemLoyaltyReward(user, name, client.id, token, client.rewardId)
         : await registerLoyaltyVisit(user, name, client.id, token, serviceId);
       setResult({ client: saved, redeemed });
-      if (!redeemed) setHistoryVersion(value => value + 1);
+      setHistoryVersion(value => value + 1);
       setClient(undefined);
       setToken('');
     } catch (reason) {
+      if (reason instanceof VisitAlreadyRegistered) {
+        setClient({ ...client, lastVisit: reason.lastVisit });
+        setDuplicateNotice(true);
+        return;
+      }
       setError(reason instanceof Error && reason.name !== 'FirebaseError'
         ? reason.message : redeemed
           ? 'No pudimos comprobar el canje. Vuelve a escanear el QR.'
@@ -101,7 +114,10 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
           {saving ? 'Validando…' : 'Validar premio'}
         </button> : <p role="alert">No pudimos identificar el premio. Vuelve a escanear el QR.</p>}
       </div>
-        : blocked ? <p role="status">Ya registró una visita en las últimas 24 horas.</p>
+        : alreadyVisited ? <div className="notice loyalty-duplicate-notice" role="status">
+          <TriangleAlert size={22} aria-hidden="true" />
+          <span><strong>Visita ya registrada hoy</strong><br />Podrá sumar otro sello mañana.</span>
+        </div>
         : <form onSubmit={event => { event.preventDefault(); void confirm(); }}>
           <label htmlFor="loyalty-service">Servicio realizado</label>
           {servicesError ? <p role="alert">No pudimos cargar los servicios. <button type="button" className="text-link"
@@ -125,6 +141,23 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
       <ScanLine size={20} aria-hidden="true" /> {client || result ? 'Escanear otro QR' : 'Escanear QR'}
     </button>}
   </section>
+    {duplicateNotice && client && <DuplicateVisitDialog client={client} close={() => setDuplicateNotice(false)} />}
     <LoyaltyScanHistory key={historyVersion} uid={user.uid} />
   </>;
+}
+
+function DuplicateVisitDialog({ client, close }: { client: LoyaltyClient; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} className="panel loyalty-duplicate-dialog" role="alertdialog"
+    aria-labelledby="duplicate-visit-title" aria-describedby="duplicate-visit-detail"
+    onCancel={event => { event.preventDefault(); close(); }}>
+    <TriangleAlert size={28} aria-hidden="true" />
+    <h2 id="duplicate-visit-title">Visita ya registrada hoy</h2>
+    <p id="duplicate-visit-detail">
+      {client.name} ya sumó un sello{client.lastVisit === null ? '' : ` a las ${visitTime.format(client.lastVisit)}`}.
+      {' '}Podrá sumar otro a partir de la medianoche de El Salvador.
+    </p>
+    <button type="button" className="btn btn-primary" onClick={close} autoFocus>Entendido</button>
+  </dialog>;
 }

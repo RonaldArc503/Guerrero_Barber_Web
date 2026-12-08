@@ -178,6 +178,17 @@
 .loyalty-scan-history strong { color: var(--ink) }
 .loyalty-scan-history time { font-size: .875rem }
 .loyalty-scan-history-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.loyalty-scan-history .scan-redemption { color: var(--club-gold-light); font-weight: 600 }
+.loyalty-duplicate-notice { justify-content: flex-start; margin: 0 }
+.loyalty-duplicate-notice svg { flex: none }
+.loyalty-duplicate-dialog {
+  width: min(410px, calc(100% - 32px));
+  padding: 24px;
+  border-color: #94703b;
+}
+.loyalty-duplicate-dialog svg { color: var(--club-gold) }
+.loyalty-duplicate-dialog h2 { margin: 10px 0 }
+.loyalty-duplicate-dialog .btn { margin-top: 18px }
 
 .club-page .loyalty-side .reward-ticket, .reward-ticket {
   border: 1px solid #94703b;
