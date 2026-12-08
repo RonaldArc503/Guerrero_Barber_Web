@@ -15,6 +15,7 @@ interface ClubAccount {
 }
 
 interface Movement { id: string; label: string; date: Date | null; type: string }
+interface Claim { title: string; required: number | null }
 
 const displayDate = new Intl.DateTimeFormat('es-SV', { dateStyle: 'medium', timeZone: 'America/El_Salvador' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short', timeZone: 'America/El_Salvador' });
@@ -32,7 +33,7 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
   const [rewardsError, setRewardsError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [activated, setActivated] = useState(false);
-  const [qr, setQr] = useState(false);
+  const [qr, setQr] = useState<'visit' | 'reward' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const cardHeading = useRef<HTMLHeadingElement>(null);
   const retryReads = () => setAttempt(value => value + 1);
@@ -49,6 +50,7 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
         return;
       }
       setAccountIssue('');
+      if (!row?.availableRewardId) setQr(current => current === 'reward' ? null : current);
       setAccount(row ? {
         token: typeof row.qrToken === 'string' ? row.qrToken : '',
         completed: Math.max(0, Number(row.completedVisits) || 0),
@@ -143,6 +145,8 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
   const required = account.rewardReady ? account.required ?? currentTarget : currentTarget;
   const completed = required ? Math.min(required, account.completed) : account.completed;
   const today = account.lastVisit && dayKey.format(account.lastVisit) === dayKey.format(new Date());
+  const rewardPercent = rewards[0] ?? account.rewardPercent;
+  const prize = rewardPercent === 100 ? 'Corte gratis' : rewardPercent ? rewardLabel(rewardPercent) : 'Recompensa';
   return <div className="loyalty-layout">
     {(accountIssue || programError || historyError || rewardsError) && <div className="notice" role="status" style={{ gridColumn: '1 / -1', marginBottom: 0 }}>
       <span>{accountIssue || 'Parte de los datos de Lealtad no está disponible.'}</span>
@@ -161,18 +165,22 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
         {required && <progress value={completed} max={required} aria-label="Sellos de lealtad" />}
       </div>
       {required && <ClubStamps required={required} completed={completed} />}
-      <p>{account.rewardReady ? 'Ya puedes canjear tu recompensa en la barbería.' :
-        today ? 'Tu visita de hoy ya está registrada.' : 'Completa tus sellos para desbloquear tu recompensa.'}</p>
-      {account.token && <button type="button" className="btn btn-primary" onClick={() => setQr(true)}><QrCode size={19} /> Mi QR</button>}
+      {!account.rewardReady && <p>{today ? 'Tu visita de hoy ya está registrada.' : 'Completa tus sellos para desbloquear tu recompensa.'}</p>}
+      {account.token && !account.rewardReady && <button type="button" className="btn btn-primary" onClick={() => setQr('visit')}><QrCode size={19} /> Mi QR</button>}
       {!account.token && <p role="status">Tu código QR aún no está disponible.</p>}
     </section>
     <div className={`loyalty-side${activated ? ' club-side-reveal' : ''}`}>
-      <section className="panel rewards-panel"><h2><Gift size={22} /> Recompensas</h2>
+      {account.rewardReady ? <section className="panel reward-ticket" aria-labelledby="reward-ticket-title">
+        <h2 id="reward-ticket-title">{prize}</h2>
+        <p>Tu premio está listo para canjear en la barbería.</p>
+        <button type="button" className="btn btn-primary" disabled={!account.token} onClick={() => setQr('reward')}>
+          <Gift size={18} aria-hidden="true" /> {rewardPercent === 100 ? 'Canjear mi corte gratis' : 'Canjear mi recompensa'}
+        </button>
+      </section> : <section className="panel rewards-panel"><h2><Gift size={22} /> Recompensas</h2>
         {rewards.length > 0 ? <ul>{rewards.map((percent, index) => <li key={index}>{rewardLabel(percent)} disponible</li>)}</ul> :
-          account.rewardReady ? <p>{account.rewardPercent ? rewardLabel(account.rewardPercent) + ' disponible.' : 'Tienes una recompensa disponible.'}</p> :
           program ? <p>Al completar {program.requiredVisits} sellos obtienes {rewardLabel(program.rewardPercent).toLowerCase()}.</p> :
           program === undefined && !programError ? <Skeleton variant="line" /> : <p role="status">La recompensa vigente no está disponible en este momento.</p>}
-      </section>
+      </section>}
       <section className="panel history-panel"><h2>Historial</h2>
         {historyError && <p role="status">Parte del historial no está disponible.</p>}
         {history?.length ? <ul>{history.map(move => <li key={move.id}><span>{move.label}</span>
@@ -181,22 +189,24 @@ export default function LoyaltyClub({ uid, name }: { uid: string; name: string }
         </li>)}</ul> : !historyError && (history === undefined ? <Skeleton variant="history" /> : <p>Todavía no tienes visitas registradas.</p>)}
       </section>
     </div>
-    {qr && <QrDialog token={account.token} close={() => setQr(false)} />}
+    {qr && <QrDialog token={account.token} claim={qr === 'reward' ? { title: prize, required } : undefined} close={() => setQr(null)} />}
   </div>;
 }
 
-function ClubStamps({ required, completed = 0, preview = false }: { required: number; completed?: number; preview?: boolean }) {
+function ClubStamps({ required, completed = 0, preview = false, claim = false }: {
+  required: number; completed?: number; preview?: boolean; claim?: boolean;
+}) {
   if (required > 16) return null;
   return <div className={`stamps${preview ? ' club-preview-stamps' : ''}`} aria-hidden="true">
     {Array.from({ length: required }, (_, index) =>
       <span className={index < completed ? 'filled' : ''} key={index} style={{ animationDelay: `${240 + index * 55}ms` }}>
-        <Scissors size={17} />
+        {claim ? <Check size={17} /> : <Scissors size={17} />}
       </span>
     )}
   </div>;
 }
 
-function QrDialog({ token, close }: { token: string; close: () => void }) {
+function QrDialog({ token, claim, close }: { token: string; claim?: Claim; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [image, setImage] = useState('');
   const [failed, setFailed] = useState(false);
@@ -210,10 +220,18 @@ function QrDialog({ token, close }: { token: string; close: () => void }) {
     }, () => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [token]);
-  return <dialog ref={dialog} className="qr-dialog panel" aria-labelledby="qr-title" onCancel={event => { event.preventDefault(); close(); }}>
+  return <dialog ref={dialog} className={`qr-dialog panel${claim ? ' claim-dialog' : ''}`} aria-labelledby="qr-title" onCancel={event => { event.preventDefault(); close(); }}>
     <button type="button" className="icon-btn" aria-label="Cerrar QR" onClick={close} autoFocus><X /></button>
-    <h2 id="qr-title">Mi QR</h2><p>Muéstraselo a tu barbero al pagar.</p>
-    {image ? <img src={image} alt="Código QR de Lealtad" width="420" height="420" /> :
-      failed ? <p role="alert">No pudimos generar la imagen del QR.</p> : <Skeleton variant="qr" />}
+    {claim ? <>
+      <div className="claim-medallion" aria-hidden="true"><Gift size={27} /></div>
+      <h2 id="qr-title">{claim.title}</h2>
+      {claim.required && <p>¡Completaste tus {claim.required} sellos!</p>}
+      {claim.required && <ClubStamps required={claim.required} completed={claim.required} claim />}
+    </> : <><h2 id="qr-title">Mi QR</h2><p>Muéstraselo a tu barbero al pagar.</p></>}
+    <div className={claim ? 'claim-code' : undefined}>
+      {image ? <img src={image} alt="Código QR de Lealtad" width="420" height="420" /> :
+        failed ? <p role="alert">No pudimos generar la imagen del QR.</p> : <Skeleton variant="qr" />}
+      {claim && <p>Muéstrale este QR al barbero para validar tu premio.</p>}
+    </div>
   </dialog>;
 }
