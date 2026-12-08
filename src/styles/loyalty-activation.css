@@ -178,3 +178,52 @@
 .loyalty-scan-history strong { color: var(--ink) }
 .loyalty-scan-history time { font-size: .875rem }
 .loyalty-scan-history-actions { display: flex; flex-wrap: wrap; gap: 8px }
+
+.club-page .loyalty-side .reward-ticket, .reward-ticket {
+  border: 1px solid #94703b;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at top right, #674b25, transparent 70%), #2d2214;
+  padding: clamp(16px, 4vw, 23px);
+}
+.club-page .reward-ticket h2, .reward-ticket h3 { color: var(--club-gold-light) }
+.club-page .reward-ticket p { margin: 6px 0 14px; color: #e0cca8 }
+.reward-ticket h3 { display: flex; align-items: center; gap: 9px; margin: 0 }
+.staff-reward { width: 100% }
+.claim-dialog {
+  position: relative;
+  max-height: calc(100dvh - 24px);
+  border-color: #94703b;
+  text-align: center;
+  background: radial-gradient(ellipse at top, #4c351c 0%, transparent 58%), var(--club-surface);
+  color: var(--ink);
+}
+.claim-dialog .icon-btn { position: absolute; top: 10px; right: 10px }
+.claim-dialog h2 { color: var(--club-gold-light) }
+.claim-medallion {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 10px;
+  border: 1px solid #f5d494;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f8d89a, #db9b47);
+  color: #271809;
+  box-shadow: 0 0 28px #e1aa5855;
+}
+.club-page .claim-dialog .stamps { justify-content: center; margin: 16px 0 8px }
+.club-page .claim-dialog .stamps span { width: clamp(24px, 6.7vw, 35px) }
+.claim-dialog img { width: min(100%, 224px, 39dvh); margin: 8px auto 0 }
+.claim-code p { max-width: 30ch; margin: 10px auto 0 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .claim-dialog[open] { animation: club-reveal .38s ease-out both }
+  .claim-dialog[open] .claim-medallion { animation: claim-medallion .58s cubic-bezier(.2,.8,.3,1) both }
+  .claim-dialog[open] .stamps .filled { animation: club-stamp .32s ease-out both }
+  .claim-dialog[open] .claim-code { animation: club-reveal .36s .27s ease-out both }
+  @keyframes claim-medallion {
+    from { opacity: .5; transform: scale(.72) rotate(-12deg) }
+    65% { transform: scale(1.09) rotate(3deg) }
+    to { opacity: 1; transform: none }
+  }
+}
