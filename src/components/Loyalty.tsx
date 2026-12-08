@@ -5,6 +5,7 @@ import { accountHref, retryAccountProfile, useAccount } from '../lib/account';
 import '../styles/loyalty-activation.css';
 
 const LoyaltyClub = lazy(() => import('./LoyaltyClub'));
+const LoyaltyStaff = lazy(() => import('./LoyaltyStaff'));
 
 export default function Loyalty() {
   const { loading, user, profile, error } = useAccount();
@@ -20,6 +21,9 @@ export default function Loyalty() {
     <a className="btn btn-primary" href={accountHref('/lealtad/')} data-astro-reload>Iniciar sesión <ArrowRight size={18} /></a>
   </section>;
   if (!profile?.active) return <p className="panel state">Necesitas un perfil activo para entrar al Club. <a className="text-link" href="/cuenta/">Ver mi cuenta</a></p>;
+  if (profile.role === 'barber') return <Suspense fallback={<Skeleton variant="loyalty" />}>
+    <LoyaltyStaff key={user.uid} user={user} name={profile.name} />
+  </Suspense>;
   if (profile.role !== 'client') return <p className="panel state">La tarjeta de lealtad y Mi QR están disponibles para clientes. Para registrar visitas, usa la app Android.</p>;
   return <Suspense fallback={<Skeleton variant="loyalty" />}>
     <LoyaltyClub key={user.uid} uid={user.uid} name={profile.name} />
