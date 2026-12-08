@@ -6,7 +6,7 @@ export const db = app ? getFirestore(app) : null;
 
 if (local && db) connectFirestoreEmulator(db, '127.0.0.1', 8280);
 
-export { arrayRemove, arrayUnion, collection, deleteDoc, doc, endAt, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where } from 'firebase/firestore';
+export { arrayRemove, arrayUnion, collection, collectionGroup, deleteDoc, doc, endAt, getDoc, getDocs, getDocsFromServer, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where } from 'firebase/firestore';
 
 export function listenWithRetry<T extends { metadata: SnapshotMetadata }>(
   listen: (next: (snapshot: T) => void, fail: (error: FirestoreError) => void) => Unsubscribe,

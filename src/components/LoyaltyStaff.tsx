@@ -5,6 +5,7 @@ import { serviceFromDocument, type Service } from '../lib/catalog';
 import { collection, db, getDocsFromServer, limit, query, where } from '../lib/firestore';
 import { lookupLoyaltyClient, registerLoyaltyVisit, tooSoon, type LoyaltyClient } from '../lib/loyalty-staff';
 import LoyaltyScanner from './LoyaltyScanner';
+import LoyaltyScanHistory from './LoyaltyScanHistory';
 
 export default function LoyaltyStaff({ user, name }: { user: User; name: string }) {
   const [scanning, setScanning] = useState(false);
@@ -13,6 +14,7 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
   const [token, setToken] = useState('');
   const [client, setClient] = useState<LoyaltyClient>();
   const [result, setResult] = useState<LoyaltyClient>();
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [services, setServices] = useState<Service[]>();
   const [serviceId, setServiceId] = useState('');
   const [servicesError, setServicesError] = useState(false);
@@ -65,6 +67,7 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
     setError('');
     try {
       setResult(await registerLoyaltyVisit(user, name, client.id, token, serviceId));
+      setHistoryVersion(value => value + 1);
       setClient(undefined);
       setToken('');
     } catch (reason) {
@@ -75,7 +78,7 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
     }
   }
 
-  return <section className="panel loyalty-staff">
+  return <><section className="panel loyalty-staff">
     <h2>Registrar visita</h2>
     {loading && <p role="status">Consultando la tarjeta del cliente…</p>}
     {scanning && <>
@@ -107,5 +110,7 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
     {!scanning && !loading && <button className={client || result ? 'btn btn-outline' : 'btn btn-primary'} type="button" disabled={saving} onClick={scan}>
       <ScanLine size={20} aria-hidden="true" /> {client || result ? 'Escanear otro QR' : 'Escanear QR'}
     </button>}
-  </section>;
+  </section>
+    <LoyaltyScanHistory key={historyVersion} uid={user.uid} />
+  </>;
 }
