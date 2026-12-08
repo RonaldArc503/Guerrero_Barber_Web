@@ -5,6 +5,7 @@ import { collection, db, doc, getDocsFromServer, limit, query, runTransaction, s
 import { readClubProgram } from './loyalty';
 import { serviceFromDocument } from './catalog';
 import { visitIntervalMs } from './loyalty-qr';
+import { loyaltyStaffRole } from './loyalty-access';
 
 function readClient(id: string, row: DocumentData) {
   return {
@@ -31,25 +32,25 @@ export async function lookupLoyaltyClient(token: string) {
   return readClient(account.id, account.data());
 }
 
-export async function registerLoyaltyVisit(barber: User, barberName: string, clientId: string, token: string, serviceId: string) {
-  if (!db || auth?.currentUser?.uid !== barber.uid) throw new Error('Tu sesión cambió. Inicia sesión para continuar.');
+export async function registerLoyaltyVisit(staff: User, staffName: string, clientId: string, token: string, serviceId: string) {
+  if (!db || auth?.currentUser?.uid !== staff.uid) throw new Error('Tu sesión cambió. Inicia sesión para continuar.');
   const accountRef = doc(db, 'loyaltyAccounts', clientId);
   const serviceRef = doc(db, 'services', serviceId);
   const programRef = doc(db, 'loyaltyPrograms', 'default');
-  const barberRef = doc(db, 'users', barber.uid);
+  const staffRef = doc(db, 'users', staff.uid);
   const earn = doc(collection(accountRef, 'transactions'));
   const unlock = doc(collection(accountRef, 'transactions'));
   const reward = doc(collection(accountRef, 'rewards'));
 
   return runTransaction(db, async tx => {
-    const [accountDoc, serviceDoc, programDoc, barberDoc] = await Promise.all([
-      tx.get(accountRef), tx.get(serviceRef), tx.get(programRef), tx.get(barberRef),
+    const [accountDoc, serviceDoc, programDoc, staffDoc] = await Promise.all([
+      tx.get(accountRef), tx.get(serviceRef), tx.get(programRef), tx.get(staffRef),
     ]);
-    const barberProfile = barberDoc.data();
-    if (auth?.currentUser?.uid !== barber.uid || typeof barberProfile?.role !== 'string' ||
-      barberProfile.role.trim().toLowerCase() !== 'barber' ||
-      (barberProfile.status !== undefined && barberProfile.status !== 'ACTIVE')) {
-      throw new Error('Se necesita una cuenta activa de barbero.');
+    const staffProfile = staffDoc.data();
+    const role = loyaltyStaffRole(staffProfile?.role);
+    if (auth?.currentUser?.uid !== staff.uid || !role ||
+      (staffProfile?.status !== undefined && staffProfile.status !== 'ACTIVE')) {
+      throw new Error('Se necesita una cuenta activa de barbero o administrador.');
     }
     const account = accountDoc.data();
     if (!account || account.qrToken !== token) throw new Error('El QR del cliente cambió. Vuelve a escanearlo.');
@@ -72,7 +73,7 @@ export async function registerLoyaltyVisit(barber: User, barberName: string, cli
     const now = serverTimestamp();
     const audit = { clientId, clientName: client.name, loyaltyCycleId: cycleId, createdAt: now };
     tx.set(earn, {
-      ...audit, transactionId: earn.id, barberId: barber.uid, barberName, barberRole: 'BARBER',
+      ...audit, transactionId: earn.id, barberId: staff.uid, barberName: staffName, barberRole: role.toUpperCase(),
       serviceId, serviceName: service.name, type: 'EARN', visits: 1, source: 'QR_SCAN',
     });
     tx.update(doc(accountRef, 'cycles', cycleId), {
@@ -92,7 +93,7 @@ export async function registerLoyaltyVisit(barber: User, barberName: string, cli
     }
     tx.update(accountRef, {
       completedVisits: next, requiredVisits: settings.requiredVisits, rewardPercent: settings.rewardPercent,
-      lastVisitAt: now, lastVisitBy: barber.uid, lastTransactionId: earn.id, updatedAt: now,
+      lastVisitAt: now, lastVisitBy: staff.uid, lastTransactionId: earn.id, updatedAt: now,
       ...(unlocked ? { availableRewardId: reward.id, activeCycleId: null } : {}),
     });
     return { ...client, progress: next, required: settings.requiredVisits, rewardPending: unlocked };
