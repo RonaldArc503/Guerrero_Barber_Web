@@ -160,3 +160,15 @@
     to { opacity: 1; transform: none }
   }
 }
+.loyalty-staff {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  max-width: 600px;
+  padding: clamp(16px, 4vw, 28px);
+}
+.loyalty-staff form, .staff-scan { display: grid; gap: 12px; width: 100%; justify-items: start }
+.staff-scan video { width: min(100%, 360px); aspect-ratio: 1; object-fit: cover; background: #080a0b; border: 1px solid var(--line); border-radius: 8px }
+.staff-client { display: grid; gap: 3px }
+.staff-client strong { color: var(--ink); font-size: 1.2rem }
+.loyalty-staff select { width: 100%; min-height: 44px; padding: 8px 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; font: inherit }

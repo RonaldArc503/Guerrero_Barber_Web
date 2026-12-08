@@ -1,0 +1,100 @@
+import type { User } from 'firebase/auth';
+import type { DocumentData } from 'firebase/firestore';
+import { auth } from './firebase';
+import { collection, db, doc, getDocsFromServer, limit, query, runTransaction, serverTimestamp, where } from './firestore';
+import { readClubProgram } from './loyalty';
+import { serviceFromDocument } from './catalog';
+import { visitIntervalMs } from './loyalty-qr';
+
+function readClient(id: string, row: DocumentData) {
+  return {
+    id,
+    name: typeof row.clientName === 'string' && row.clientName.trim() ? row.clientName : 'Cliente',
+    progress: Number(row.completedVisits ?? 0),
+    required: Number(row.requiredVisits),
+    rewardPending: row.availableRewardId != null,
+    lastVisit: row.lastVisitAt?.toMillis?.() ?? null,
+  };
+}
+
+export type LoyaltyClient = ReturnType<typeof readClient>;
+
+export function tooSoon(lastVisit: number | null) {
+  return lastVisit !== null && Date.now() - lastVisit <= visitIntervalMs;
+}
+
+export async function lookupLoyaltyClient(token: string) {
+  if (!db || !auth?.currentUser) throw new Error('Inicia sesión para escanear el QR.');
+  const found = await getDocsFromServer(query(collection(db, 'loyaltyAccounts'), where('qrToken', '==', token), limit(1)));
+  const account = found.docs[0];
+  if (!account) throw new Error('No encontramos un cliente con ese QR.');
+  return readClient(account.id, account.data());
+}
+
+export async function registerLoyaltyVisit(barber: User, barberName: string, clientId: string, token: string, serviceId: string) {
+  if (!db || auth?.currentUser?.uid !== barber.uid) throw new Error('Tu sesión cambió. Inicia sesión para continuar.');
+  const accountRef = doc(db, 'loyaltyAccounts', clientId);
+  const serviceRef = doc(db, 'services', serviceId);
+  const programRef = doc(db, 'loyaltyPrograms', 'default');
+  const barberRef = doc(db, 'users', barber.uid);
+  const earn = doc(collection(accountRef, 'transactions'));
+  const unlock = doc(collection(accountRef, 'transactions'));
+  const reward = doc(collection(accountRef, 'rewards'));
+
+  return runTransaction(db, async tx => {
+    const [accountDoc, serviceDoc, programDoc, barberDoc] = await Promise.all([
+      tx.get(accountRef), tx.get(serviceRef), tx.get(programRef), tx.get(barberRef),
+    ]);
+    const barberProfile = barberDoc.data();
+    if (auth?.currentUser?.uid !== barber.uid || typeof barberProfile?.role !== 'string' ||
+      barberProfile.role.trim().toLowerCase() !== 'barber' ||
+      (barberProfile.status !== undefined && barberProfile.status !== 'ACTIVE')) {
+      throw new Error('Se necesita una cuenta activa de barbero.');
+    }
+    const account = accountDoc.data();
+    if (!account || account.qrToken !== token) throw new Error('El QR del cliente cambió. Vuelve a escanearlo.');
+    const service = serviceFromDocument(serviceId, serviceDoc.data());
+    if (!service) throw new Error('El servicio ya no está disponible. Selecciona otro.');
+    const program = programDoc.data();
+    const settings = readClubProgram(program);
+    if (program?.active !== true || !settings) throw new Error('El programa de Lealtad no está disponible.');
+
+    const client = readClient(clientId, account);
+    if (client.rewardPending || client.progress >= settings.requiredVisits) throw new Error('El cliente tiene una recompensa pendiente.');
+    if (tooSoon(client.lastVisit)) throw new Error('Ya se registró una visita. Deben pasar 24 horas antes de agregar otro sello.');
+    const cycleId = account.activeCycleId;
+    if (!Number.isSafeInteger(client.progress) || client.progress < 0 || typeof cycleId !== 'string' || !cycleId) {
+      throw new Error('No pudimos comprobar el ciclo de Lealtad del cliente.');
+    }
+
+    const next = client.progress + 1;
+    const unlocked = next === settings.requiredVisits;
+    const now = serverTimestamp();
+    const audit = { clientId, clientName: client.name, loyaltyCycleId: cycleId, createdAt: now };
+    tx.set(earn, {
+      ...audit, transactionId: earn.id, barberId: barber.uid, barberName, barberRole: 'BARBER',
+      serviceId, serviceName: service.name, type: 'EARN', visits: 1, source: 'QR_SCAN',
+    });
+    tx.update(doc(accountRef, 'cycles', cycleId), {
+      completedVisits: next, updatedAt: now,
+      ...(unlocked ? { status: 'COMPLETED', completedAt: now } : {}),
+    });
+    if (unlocked) {
+      const title = settings.rewardPercent === 100 ? 'Corte Gratis' : `${settings.rewardPercent}% de descuento`;
+      tx.set(reward, {
+        rewardId: reward.id, clientId, status: 'AVAILABLE', discountPercent: settings.rewardPercent,
+        title, loyaltyCycleId: cycleId, unlockedByTransactionId: earn.id, createdAt: now, updatedAt: now,
+      });
+      tx.set(unlock, {
+        ...audit, transactionId: unlock.id, rewardId: reward.id, type: 'REWARD_UNLOCKED',
+        visits: 0, serviceName: title, source: 'SYSTEM',
+      });
+    }
+    tx.update(accountRef, {
+      completedVisits: next, requiredVisits: settings.requiredVisits, rewardPercent: settings.rewardPercent,
+      lastVisitAt: now, lastVisitBy: barber.uid, lastTransactionId: earn.id, updatedAt: now,
+      ...(unlocked ? { availableRewardId: reward.id, activeCycleId: null } : {}),
+    });
+    return { ...client, progress: next, required: settings.requiredVisits, rewardPending: unlocked };
+  });
+}
