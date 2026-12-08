@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { ScanLine } from 'lucide-react';
+import { Gift, ScanLine } from 'lucide-react';
 import { serviceFromDocument, type Service } from '../lib/catalog';
 import { collection, db, getDocsFromServer, limit, query, where } from '../lib/firestore';
-import { lookupLoyaltyClient, registerLoyaltyVisit, tooSoon, type LoyaltyClient } from '../lib/loyalty-staff';
+import { lookupLoyaltyClient, redeemLoyaltyReward, registerLoyaltyVisit, tooSoon, type LoyaltyClient } from '../lib/loyalty-staff';
 import LoyaltyScanner from './LoyaltyScanner';
 import LoyaltyScanHistory from './LoyaltyScanHistory';
 
@@ -13,7 +13,7 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
   const [saving, setSaving] = useState(false);
   const [token, setToken] = useState('');
   const [client, setClient] = useState<LoyaltyClient>();
-  const [result, setResult] = useState<LoyaltyClient>();
+  const [result, setResult] = useState<{ client: LoyaltyClient; redeemed: boolean }>();
   const [historyVersion, setHistoryVersion] = useState(0);
   const [services, setServices] = useState<Service[]>();
   const [serviceId, setServiceId] = useState('');
@@ -62,24 +62,30 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
   }
 
   async function confirm() {
-    if (!client || !serviceId || saving || blocked) return;
+    if (!client || saving || (client.rewardPending ? !client.rewardId : !serviceId || blocked)) return;
     setSaving(true);
     setError('');
+    const redeemed = client.rewardPending;
     try {
-      setResult(await registerLoyaltyVisit(user, name, client.id, token, serviceId));
-      setHistoryVersion(value => value + 1);
+      const saved = client.rewardId
+        ? await redeemLoyaltyReward(user, name, client.id, token, client.rewardId)
+        : await registerLoyaltyVisit(user, name, client.id, token, serviceId);
+      setResult({ client: saved, redeemed });
+      if (!redeemed) setHistoryVersion(value => value + 1);
       setClient(undefined);
       setToken('');
     } catch (reason) {
       setError(reason instanceof Error && reason.name !== 'FirebaseError'
-        ? reason.message : 'No pudimos registrar la visita. Vuelve a escanear para comprobar si se guardó.');
+        ? reason.message : redeemed
+          ? 'No pudimos comprobar el canje. Vuelve a escanear el QR.'
+          : 'No pudimos registrar la visita. Vuelve a escanear para comprobar si se guardó.');
     } finally {
       setSaving(false);
     }
   }
 
   return <><section className="panel loyalty-staff">
-    <h2>Registrar visita</h2>
+    <h2>{client?.rewardPending ? 'Canjear recompensa' : 'Registrar visita'}</h2>
     {loading && <p role="status">Consultando la tarjeta del cliente…</p>}
     {scanning && <>
       <LoyaltyScanner onScan={onScan} />
@@ -87,7 +93,14 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
     </>}
     {client && <>
       <p className="staff-client"><strong>{client.name}</strong> <span>{client.progress} de {client.required} sellos</span></p>
-      {client.rewardPending ? <p role="status">El cliente tiene una recompensa pendiente.</p>
+      {client.rewardPending ? <div className="reward-ticket staff-reward">
+        <h3><Gift size={22} aria-hidden="true" /> {client.rewardPercent === 100 ? 'Corte gratis' :
+          client.rewardPercent ? `${client.rewardPercent}% de descuento` : 'Recompensa de Lealtad'}</h3>
+        <p>Al validar el premio, se registrará el canje y comenzará una tarjeta nueva.</p>
+        {client.rewardId ? <button className="btn btn-primary" type="button" onClick={confirm} disabled={saving}>
+          {saving ? 'Validando…' : 'Validar premio'}
+        </button> : <p role="alert">No pudimos identificar el premio. Vuelve a escanear el QR.</p>}
+      </div>
         : blocked ? <p role="status">Ya registró una visita en las últimas 24 horas.</p>
         : <form onSubmit={event => { event.preventDefault(); void confirm(); }}>
           <label htmlFor="loyalty-service">Servicio realizado</label>
@@ -104,8 +117,9 @@ export default function LoyaltyStaff({ user, name }: { user: User; name: string 
           </button>
         </form>}
     </>}
-    {result && <p role="status">Visita registrada para <strong>{result.name}</strong>. {result.progress} de {result.required} sellos.
-      {result.rewardPending && ' Recompensa desbloqueada.'}</p>}
+    {result && <p role="status">{result.redeemed ? 'Premio validado para' : 'Visita registrada para'}{' '}
+      <strong>{result.client.name}</strong>. {result.client.progress} de {result.client.required} sellos.
+      {result.client.rewardPending && ' Recompensa desbloqueada.'}</p>}
     {error && <p className="notice" role="alert">{error}</p>}
     {!scanning && !loading && <button className={client || result ? 'btn btn-outline' : 'btn btn-primary'} type="button" disabled={saving} onClick={scan}>
       <ScanLine size={20} aria-hidden="true" /> {client || result ? 'Escanear otro QR' : 'Escanear QR'}
