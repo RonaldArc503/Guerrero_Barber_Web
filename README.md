@@ -18,7 +18,7 @@ Astro muestra la dirección local en la terminal. Para verificar y generar la ve
 ## Datos y alojamiento
 
 - Firebase Auth y Firestore comparten las cuentas y los datos de la app Android. Hosting sirve la web desde un proyecto separado. Usa una clave de navegador limitada al dominio autorizado y a las APIs necesarias.
-- Inicio y Servicios se generan como HTML. `src/data/services.json` contiene una copia de los servicios activos, limitada a nombre, descripción, precio y duración. Una sesión activa consulta el catálogo de Firestore. Actualiza esa copia y vuelve a compilar cuando cambien los precios que verá el público.
+- Servicios consulta el catálogo activo en `GET /api/services` de Render. Los cambios de precios, estado y categoría hechos en GB Admin se reflejan en la siguiente consulta, también sin sesión.
 - `/catalogo.json` combina el catálogo legado, en solo lectura, con el catálogo de Render. Astro consulta ambas fuentes al solicitar el archivo en desarrollo y al generar la compilación estática. La galería de Firebase Hosting mostrará los datos de su última compilación. El Muro se consulta en Firestore con sesión activa.
 - Perfil y Lealtad usan las colecciones existentes. Los favoritos conservan las claves de Android y Mi QR utiliza el formato `GBL1`. La activación de una tarjeta crea la cuenta y el primer ciclo en una sola transacción.
 - `firebase.json` usa el destino `web-publica` para servir `dist/`. La vinculación del sitio se configura localmente. Para que Games acepte peticiones autenticadas, Render debe tener autorizado el origen HTTPS de Hosting.
