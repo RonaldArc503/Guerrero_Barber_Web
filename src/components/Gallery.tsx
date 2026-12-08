@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { Images, LockKeyhole, Scissors } from 'lucide-react';
 import { accountHref, saveFavorite, useAccount } from '../lib/account';
-import { categoryName, categories, mergePhotos, parsePhoto, photoKey } from '../lib/catalog';
+import { galleryCategoryChoices, mergePhotos, parsePhoto, photoKey } from '../lib/catalog';
 import type { Photo } from '../lib/catalog';
 import { usePublicPhotos } from '../lib/client-catalog';
 import { cloudImage } from '../lib/cloud-image';
@@ -11,10 +11,12 @@ import PhotoViewer from './PhotoViewer';
 
 const DEFAULT_CATEGORY = 'hombre';
 
-export default function Gallery({ initialPhotos, initialCategories }: { initialPhotos: Photo[]; initialCategories: string[] }) {
-  const catalog = usePublicPhotos();
+export default function Gallery({ initialPhotos, initialCategories }: {
+  initialPhotos: Photo[]; initialCategories: { id: string; name: string }[];
+}) {
+  const catalog = usePublicPhotos(true, true);
   const { user, profile, loading } = useAccount();
-  const [category, setCategory] = useState(DEFAULT_CATEGORY);
+  const [requested, setCategory] = useState(DEFAULT_CATEGORY);
   const [selection, setSelection] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -22,6 +24,10 @@ export default function Gallery({ initialPhotos, initialCategories }: { initialP
   const [wallLoading, setWallLoading] = useState(false);
   const [wallError, setWallError] = useState(false);
   const wallForUser = wall && wall.uid === user?.uid && profile?.active ? wall : undefined;
+  const galleryChoices = catalog.loading && catalog.photos.length === 0
+    ? initialCategories : galleryCategoryChoices(catalog.photos, catalog.categories);
+  const choices = [...galleryChoices, { id: 'el_muro', name: 'El Muro' }];
+  const category = choices.some(row => row.id === requested) ? requested : galleryChoices[0]?.id ?? DEFAULT_CATEGORY;
 
   useEffect(() => {
     function restore() {
@@ -98,12 +104,7 @@ export default function Gallery({ initialPhotos, initialCategories }: { initialP
     }
   }
 
-  const liveCategories = catalog.photos.map(photo => photo.category);
-  const categoryIds = catalog.loading || catalog.incomplete ? [...initialCategories, ...liveCategories] : liveCategories;
-  const presentCategories = new Set([DEFAULT_CATEGORY, ...categoryIds]);
-  const choices = [...new Set([...Object.keys(categories).filter(id => presentCategories.has(id)), ...presentCategories]), 'el_muro'];
-  const useInitialPhotos = category === DEFAULT_CATEGORY && initialPhotos.length > 0 &&
-    (catalog.loading || (catalog.incomplete && catalog.photos.length === 0));
+  const useInitialPhotos = catalog.loading && catalog.photos.length === 0 && category === initialPhotos[0]?.category;
   const visible = category === 'el_muro' ? wallForUser?.photos || [] :
     useInitialPhotos ? initialPhotos : catalog.photos.filter(photo => photo.category === category);
   const pending = category === 'el_muro'
@@ -115,8 +116,8 @@ export default function Gallery({ initialPhotos, initialCategories }: { initialP
 
   return <>
     <nav className="chips" aria-label="Categorías de galería">
-      {choices.map(id =>
-        <button key={id} type="button" className="chip" aria-pressed={category === id} onClick={() => show(id)}>{categoryName(id)}</button>)}
+      {choices.map(({ id, name }) =>
+        <button key={id} type="button" className="chip" aria-pressed={category === id} onClick={() => show(id)}>{name}</button>)}
     </nav>
     {category !== 'el_muro' && catalog.incomplete && <div className="notice" role="status">
       <span>Parte del catálogo podría estar temporalmente fuera de servicio.</span>
@@ -153,6 +154,7 @@ export default function Gallery({ initialPhotos, initialCategories }: { initialP
       </>}
     {message && !photo && <p className="toast" role="alert">{message}</p>}
     {photo && <PhotoViewer photo={photo} favorites={favorites} busy={busy || loading} error={message}
+      subtitle={choices.find(row => row.id === category)?.name}
       onFavorite={favorite} onClose={() => show(category)}
       onStep={visible.length > 1 ? direction => open(visible[(selectedIndex + direction + visible.length) % visible.length]) : undefined} />}
   </>;

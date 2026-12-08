@@ -1,11 +1,12 @@
 ---
 import Site from '../layouts/Site.astro';
 import Gallery from '../components/Gallery';
+import { galleryCategoryChoices, visibleGalleryPhotos } from '../lib/catalog';
 import { loadPublicCatalog } from '../lib/catalog-source';
 
-const { photos } = await loadPublicCatalog();
-const firstRow = photos.filter(photo => photo.category === 'hombre').slice(0, 5);
-const initialCategories = [...new Set(photos.map(photo => photo.category))];
+const { photos, categories } = await loadPublicCatalog();
+const initialCategories = galleryCategoryChoices(photos, categories);
+const firstRow = visibleGalleryPhotos(photos, categories).filter(photo => photo.category === initialCategories[0]?.id).slice(0, 5);
 ---
 <Site title="Galería" description="Explora cortes, diseños y trabajos del catálogo de Guerrero Barber Shop.">
   <section class="wrap subpage">
