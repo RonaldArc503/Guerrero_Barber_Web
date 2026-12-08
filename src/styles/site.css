@@ -100,13 +100,10 @@ dialog::backdrop{background:#050808d9}
 .service-group li p{margin-top:3px;font-size:.9rem;max-width:66ch}
 .service-group li small{display:flex;align-items:center;gap:5px;color:var(--muted);margin-top:6px}
 .service-group li strong{color:var(--brass);font:400 1.225rem/1.4 var(--serif);white-space:nowrap}
-.visit-panel,.empty-services{padding:23px}
+.visit-panel{padding:23px}
 .visit-panel p{margin:14px 0;display:flex;gap:8px;align-items:flex-start}
 .visit-panel p svg{margin-top:3px;color:var(--brass)}
-.empty-services section+section{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
-.empty-services p{margin-top:5px}
 .subtle{color:var(--muted);font-size:.88rem}
-.service-note{margin:14px 0 0;display:flex;gap:9px;flex-wrap:wrap}
 .auth-panel{display:grid;gap:17px;max-width:490px;padding:24px}
 .auth-tabs{display:flex;gap:8px;flex-wrap:wrap}
 .auth-panel form{display:grid;gap:14px}
@@ -360,7 +357,7 @@ progress{height:9px;width:100%;accent-color:var(--brass)}
   .service-group li h3{font-size:.9rem;line-height:1.4}
   .service-group li p{font-size:.8125rem}
   .service-group li strong{font-size:1.125rem}
-  .visit-panel,.empty-services,.auth-panel,.profile-card,.loyalty-card,.rewards-panel,.history-panel{padding:16px}
+  .visit-panel,.auth-panel,.profile-card,.loyalty-card,.rewards-panel,.history-panel{padding:16px}
   .auth-panel{gap:13px}
   .auth-panel form{gap:11px}
   .auth-panel input{font-size:1rem;min-height:44px}

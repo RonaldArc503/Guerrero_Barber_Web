@@ -12,6 +12,7 @@ export interface Service {
   description: string;
   price: number;
   durationMinutes: number;
+  category?: keyof typeof serviceCategories;
 }
 
 export const categories: Record<string, string> = {
@@ -26,7 +27,14 @@ export const categories: Record<string, string> = {
   el_muro: 'El Muro',
 };
 
-export const serviceSections = ['Cortes', 'Barba y rostro', 'Tratamientos', 'Otros servicios'] as const;
+const serviceCategories = {
+  cortes: 'Cortes',
+  barba_rostro: 'Barba y rostro',
+  tratamientos: 'Tratamientos',
+  otros: 'Otros servicios',
+} as const;
+export const serviceSections = Object.values(serviceCategories);
+export const PUBLISHED_SERVICES = 'https://microservicio-render.onrender.com/api/services';
 
 export const categoryName = (category: string) => Object.hasOwn(categories, category)
   ? categories[category]
@@ -120,12 +128,28 @@ export function serviceFromDocument(id: string, value: unknown): Service | undef
     typeof row.price !== 'number' || !Number.isFinite(row.price) || row.price < 0) return;
   return {
     id, name: row.name.trim(), price: row.price,
+    ...(isServiceCategory(row.category) && { category: row.category }),
     description: typeof row.description === 'string' ? row.description.trim() : '',
     durationMinutes: typeof row.durationMinutes === 'number' && row.durationMinutes > 0 ? row.durationMinutes : 0,
   };
 }
 
-export function serviceSection(name: string): typeof serviceSections[number] {
+function isServiceCategory(value: unknown): value is keyof typeof serviceCategories {
+  return typeof value === 'string' && Object.hasOwn(serviceCategories, value);
+}
+
+export function publishedServices(value: unknown): Service[] {
+  const { services } = record(value);
+  if (!Array.isArray(services)) throw new Error('Catálogo de servicios inválido');
+  return services.flatMap((value: unknown) => {
+    const row = record(value);
+    if (typeof row.id !== 'string' || !row.id) return [];
+    return serviceFromDocument(row.id, { ...row, active: true }) ?? [];
+  });
+}
+
+export function serviceSection(name: string, category?: Service['category']): typeof serviceSections[number] {
+  if (category) return serviceCategories[category];
   const words = name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[a-z]+/g) ?? [];
   if (words.some(word => /^(barba|cejas|mascarilla|facial|afeitado|rostro)$/.test(word))) return 'Barba y rostro';
   if (words.some(word => /^(risado|rizado|permanente|tratamiento|tinte|alisado|decoloracion)$/.test(word))) return 'Tratamientos';

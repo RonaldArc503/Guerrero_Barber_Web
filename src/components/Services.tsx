@@ -1,41 +1,66 @@
-import Skeleton from './Skeleton';
 import { useEffect, useState } from 'react';
-import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowRight, Clock3, Scissors } from 'lucide-react';
-import { accountHref, useAccount } from '../lib/account';
-import { serviceFromDocument, serviceSection, serviceSections } from '../lib/catalog';
-import type { Service } from '../lib/catalog';
-import { db } from '../lib/firestore';
+import { Clock3, Scissors } from 'lucide-react';
+import Skeleton from './Skeleton';
+import { PUBLISHED_SERVICES, publishedServices, serviceSection, serviceSections, type Service } from '../lib/catalog';
 
 const usd = new Intl.NumberFormat('es-SV', { style: 'currency', currency: 'USD' });
-const descriptions = [
-  { name: 'Cortes', description: 'Cortes clásicos, degradados y diseños.' },
-  { name: 'Barba y rostro', description: 'Perfilado y cuidado facial.' },
-  { name: 'Tratamientos', description: 'Cuidado y estilo para tu cabello.' },
-];
+const refreshInterval = 60_000;
 
-export default function Services({ initial }: { initial: Service[] }) {
-  const { user, profile, loading } = useAccount();
-  const [live, setLive] = useState<{ uid: string; services: Service[] } | null>(null);
+export default function Services() {
+  const [services, setServices] = useState<Service[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const uid = profile?.active ? user?.uid : undefined;
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    setFailed(false);
-    if (!uid || !db) return;
-    return onSnapshot(query(collection(db, 'services'), where('active', '==', true), limit(100)), snapshot => {
-      setLive({ uid, services: snapshot.docs.flatMap(item => {
-        const service = serviceFromDocument(item.id, item.data());
-        return service ? [service] : [];
-      }) });
-    }, () => setFailed(true));
-  }, [uid]);
+    const controller = new AbortController();
+    let fetching = false;
+    async function refresh() {
+      if (fetching || document.hidden) return;
+      fetching = true;
+      try {
+        const response = await fetch(PUBLISHED_SERVICES, {
+          cache: 'no-store',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const rows = publishedServices(await response.json());
+        if (controller.signal.aborted) return;
+        setServices(rows);
+        setFailed(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setServices(null);
+        setFailed(true);
+      } finally {
+        fetching = false;
+      }
+    }
 
-  const services = live && uid === live.uid ? live.services : initial;
-  const pending = services.length === 0 && (loading || Boolean(uid && live?.uid !== uid && !failed));
+    void refresh();
+    const timer = window.setInterval(refresh, refreshInterval);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [attempt]);
+
+  if (failed) return <div className="panel state">
+    <p role="status">No pudimos cargar los servicios.</p>
+    <button type="button" className="btn btn-outline" onClick={() => {
+      setFailed(false);
+      setAttempt(value => value + 1);
+    }}>Reintentar</button>
+  </div>;
+  if (!services) return <Skeleton variant="services" />;
+  if (!services.length) return <p className="panel state">Aún no hay servicios disponibles.</p>;
+
   return <div>
-    {services.length > 0 ? serviceSections.map(section => {
-      const rows = services.filter(service => serviceSection(service.name) === section)
+    {serviceSections.map(section => {
+      const rows = services.filter(service => serviceSection(service.name, service.category) === section)
         .sort((a, b) => a.name.localeCompare(b.name, 'es'));
       if (!rows.length) return null;
       return <section className="service-group panel" key={section}>
@@ -49,9 +74,6 @@ export default function Services({ initial }: { initial: Service[] }) {
           <strong>{usd.format(service.price)}</strong>
         </li>)}</ul>
       </section>;
-    }) : pending ? <Skeleton variant="services" /> : live && uid === live.uid ? <p className="panel state">Aún no hay servicios disponibles.</p> :
-      <div className="panel empty-services">{descriptions.map(item => <section key={item.name}><h2>{item.name}</h2><p>{item.description}</p></section>)}</div>}
-    {failed && <p role="status">No pudimos actualizar el catálogo en este momento.</p>}
-    {!loading && !uid && <p className="subtle service-note">Consulta el catálogo actualizado al entrar con tu cuenta. <a className="text-link" href={accountHref('/servicios/')} data-astro-reload>Iniciar sesión <ArrowRight size={16} /></a></p>}
+    })}
   </div>;
 }
