@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { readVerifiedScans } from '../lib/loyalty-staff';
+import { loyaltyTimeZone } from '../lib/loyalty-qr';
 
 type ScanPage = Awaited<ReturnType<typeof readVerifiedScans>>;
 
 const dateFormat = new Intl.DateTimeFormat('es-SV', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/El_Salvador',
+  dateStyle: 'medium', timeStyle: 'short', timeZone: loyaltyTimeZone,
 });
 
 export default function LoyaltyScanHistory({ uid }: { uid: string }) {
@@ -40,14 +41,16 @@ export default function LoyaltyScanHistory({ uid }: { uid: string }) {
     {page.entries.length > 0 && <ul>
       {page.entries.map(scan => <li key={scan.id}>
         <strong>{scan.clientName}</strong>
-        <span>{scan.serviceName}</span>
+        {scan.redeemed && <span className="scan-redemption">Canje de premio</span>}
+        {scan.serviceName && <span>{scan.serviceName}</span>}
+        {!scan.redeemed && !scan.serviceName && <span>Servicio sin nombre</span>}
         {scan.date && <time dateTime={scan.date.toISOString()}>{dateFormat.format(scan.date)}</time>}
       </li>)}
     </ul>}
     {loading ? <p role="status">Cargando escaneos…</p>
       : error ? <p role="alert">No pudimos cargar el historial. <button className="text-link" type="button"
         onClick={() => load(request.after)}>Reintentar</button></p>
-      : page.entries.length === 0 && <p>Aún no has registrado visitas por QR.</p>}
+      : page.entries.length === 0 && <p>Aún no has registrado visitas ni canjes por QR.</p>}
     {!loading && !error && <div className="loyalty-scan-history-actions">
       {page.next && <button className="btn btn-outline" type="button" onClick={() => load(page.next)}>Cargar más</button>}
       <button className="btn btn-outline" type="button" onClick={() => load()}>Actualizar</button>
