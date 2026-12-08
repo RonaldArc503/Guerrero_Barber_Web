@@ -4,7 +4,7 @@ import { auth } from './firebase';
 import { collection, collectionGroup, db, doc, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, startAfter, where } from './firestore';
 import { readClubProgram } from './loyalty';
 import { serviceFromDocument } from './catalog';
-import { visitIntervalMs } from './loyalty-qr';
+import { registeredLoyaltyVisitToday } from './loyalty-qr';
 import { loyaltyStaffRole } from './loyalty-access';
 
 function readClient(id: string, row: DocumentData) {
@@ -23,13 +23,19 @@ function readClient(id: string, row: DocumentData) {
 
 export type LoyaltyClient = ReturnType<typeof readClient>;
 
+export class VisitAlreadyRegistered extends Error {
+  constructor(readonly lastVisit: number) {
+    super('Visita ya registrada hoy.');
+  }
+}
+
 export async function readVerifiedScans(uid: string, after?: QueryDocumentSnapshot) {
   if (!db || auth?.currentUser?.uid !== uid) throw new Error('La sesión cambió.');
   const pageSize = 25;
   const snapshot = await getDocsFromServer(query(
     collectionGroup(db, 'transactions'),
     where('barberId', '==', uid),
-    where('type', '==', 'EARN'),
+    where('type', 'in', ['EARN', 'REWARD_REDEEMED']),
     where('source', '==', 'QR_SCAN'),
     orderBy('createdAt', 'desc'),
     ...(after ? [startAfter(after)] : []),
@@ -44,16 +50,13 @@ export async function readVerifiedScans(uid: string, after?: QueryDocumentSnapsh
         return {
           id: doc.ref.path,
           clientName: typeof row.clientName === 'string' && row.clientName.trim() ? row.clientName : 'Cliente',
-          serviceName: typeof row.serviceName === 'string' && row.serviceName.trim() ? row.serviceName : 'Servicio sin nombre',
+          serviceName: typeof row.serviceName === 'string' && row.serviceName.trim() ? row.serviceName : undefined,
+          redeemed: row.type === 'REWARD_REDEEMED',
           date: row.createdAt instanceof Timestamp ? row.createdAt.toDate() : undefined,
         };
       }),
     next: snapshot.size === pageSize ? snapshot.docs.at(-1) : undefined,
   };
-}
-
-export function tooSoon(lastVisit: number | null) {
-  return lastVisit !== null && Date.now() - lastVisit <= visitIntervalMs;
 }
 
 function requireStaffRole(uid: string, profile: DocumentData | undefined) {
@@ -98,7 +101,9 @@ export async function registerLoyaltyVisit(staff: User, staffName: string, clien
 
     const client = readClient(clientId, account);
     if (client.rewardPending || client.progress >= settings.requiredVisits) throw new Error('El cliente tiene una recompensa pendiente.');
-    if (tooSoon(client.lastVisit)) throw new Error('Ya se registró una visita. Deben pasar 24 horas antes de agregar otro sello.');
+    if (client.lastVisit !== null && registeredLoyaltyVisitToday(client.lastVisit)) {
+      throw new VisitAlreadyRegistered(client.lastVisit);
+    }
     const cycleId = account.activeCycleId;
     if (!Number.isSafeInteger(client.progress) || client.progress < 0 || typeof cycleId !== 'string' || !cycleId) {
       throw new Error('No pudimos comprobar el ciclo de Lealtad del cliente.');
