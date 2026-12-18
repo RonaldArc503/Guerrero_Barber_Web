@@ -1,0 +1,11 @@
+---
+import Site from '../layouts/Site.astro';
+import ClientRecords from '../components/ClientRecords';
+---
+<Site title="Expedientes" description="Historial de cortes de clientes para el personal de Guerrero Barber Shop." privatePage>
+  <section class="wrap subpage my-cuts">
+    <a class="text-link" href="/cuenta/">← Mi perfil</a>
+    <div class="page-heading"><h1>Expedientes</h1></div>
+    <ClientRecords client:load />
+  </section>
+</Site>

@@ -61,7 +61,7 @@ async function observeSession() {
           name: typeof row.name === 'string' && row.name.trim() ? row.name : user.displayName || 'Cliente',
           email: user.email || '',
           role: typeof row.role === 'string' ? row.role.toLowerCase().trim() : '',
-          active: row.status === undefined || row.status === 'ACTIVE',
+          active: row.status === undefined || row.status === 'ACTIVE' || row.status === 'active',
           favorites: Array.isArray(row.favoritePhotoIds) ? row.favoritePhotoIds.filter((id: unknown): id is string => typeof id === 'string') : [],
         } : null;
         publish({ user, profile, loading: false, error: '' });
@@ -168,7 +168,7 @@ export function returnPath(value: string | null) {
   try {
     const path = new URL(value || '/cuenta/', window.location.origin);
     if (path.origin === window.location.origin &&
-      ['/galeria/', '/servicios/', '/lealtad/', '/cuenta/', '/mis-cortes/', '/games/ruleta/', '/games/sorteos/'].includes(path.pathname)) {
+      ['/galeria/', '/servicios/', '/lealtad/', '/cuenta/', '/mis-cortes/', '/expedientes/', '/games/ruleta/', '/games/sorteos/'].includes(path.pathname)) {
       return path.pathname + path.search + path.hash;
     }
   } catch {

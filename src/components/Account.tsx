@@ -29,6 +29,7 @@ function ProfileAvatar({ name, photoUrl }: { name: string; photoUrl: string | nu
 
 export default function Account() {
   const { user, profile, loading, error } = useAccount();
+  const staff = loyaltyStaffRole(profile?.role);
   const [mode, setMode] = useState<Mode>('login');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -173,23 +174,29 @@ export default function Account() {
           </div>
           {profile.role === 'client' && <a className="text-link profile-loyalty-link" href="/lealtad/">Mi lealtad <ArrowRight size={16} aria-hidden="true" /></a>}
           {profile.role === 'client' && <a className="text-link profile-loyalty-link" href="/mis-cortes/">Mis cortes <ArrowRight size={16} aria-hidden="true" /></a>}
-          {loyaltyStaffRole(profile.role) && <a className="btn btn-primary" href="/lealtad/">Registrar visita por QR <ArrowRight size={16} aria-hidden="true" /></a>}
+          {staff && <a className="text-link profile-loyalty-link" href="/expedientes/">Expedientes <ArrowRight size={16} aria-hidden="true" /></a>}
+          {staff && <a className="btn btn-primary" href="/lealtad/">Registrar visita por QR <ArrowRight size={16} aria-hidden="true" /></a>}
           <div id="profile-settings" className="profile-settings" data-open={settingsOpen}>
             {hasGoogle ? <p>Google vinculado</p> : <GoogleButton label="Vincular Google" disabled={busy || !googleReady} onClick={() => void continueWithGoogle(true)} />}
             <button type="button" className="btn btn-outline" disabled={busy} onClick={logout}><LogOut size={16} aria-hidden="true" /> Cerrar sesión</button>
           </div>
         </aside>
         <Suspense fallback={<Skeleton variant="favorites" />}><Favorites key={user.uid} uid={user.uid} profile={profile} /></Suspense>
-        {profile.role === 'client' && <section className="profile-activity" aria-labelledby="profile-activity-title">
+        {(profile.role === 'client' || staff) && <section className="profile-activity" aria-labelledby="profile-activity-title">
           <h2 className="profile-section-label" id="profile-activity-title">Actividad</h2>
-          <a href="/mis-cortes/">
-            <span>Mis cortes<small>Historial de fotos de tus cortes</small></span>
+          {profile.role === 'client' ? <>
+            <a href="/mis-cortes/">
+              <span>Mis cortes<small>Historial de fotos de tus cortes</small></span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+            <a href="/lealtad/">
+              <span>Mi lealtad<small>Tus visitas y recompensas</small></span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+          </> : <a href="/expedientes/">
+            <span>Expedientes<small>Historial de cortes de clientes</small></span>
             <ArrowRight size={16} aria-hidden="true" />
-          </a>
-          <a href="/lealtad/">
-            <span>Mi lealtad<small>Tus visitas y recompensas</small></span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </a>
+          </a>}
         </section>}
       </div> : <div className="panel auth-panel">
         {profile ? <><h2>Cuenta desactivada</h2><p>Consulta al equipo de Guerrero para recuperar el acceso.</p></> : !error &&

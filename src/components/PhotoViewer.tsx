@@ -66,7 +66,7 @@ export default function PhotoViewer({ photo, favorites, busy, error, onFavorite,
       <div className={'viewer-stage' + (zoom ? ' zoomed' : '')} aria-busy={imagePending}
         onTouchStart={event => {
           const first = event.touches[0];
-          touch.current = actions && onStep && !zoom && first && event.touches.length === 1
+          touch.current = actions != null && onStep && !zoom && first && event.touches.length === 1
             ? { x: first.clientX, y: first.clientY } : null;
         }}
         onTouchCancel={() => { touch.current = null; }}
@@ -90,14 +90,14 @@ export default function PhotoViewer({ photo, favorites, busy, error, onFavorite,
           <button className="icon-btn viewer-next" type="button" aria-label="Siguiente foto" onClick={() => step(1)}><ChevronRight /></button>
         </>}
       </div>
-      <footer>
+      {(actions !== false || error) && <footer>
         {actions ?? <>
           <button type="button" className="btn btn-outline" aria-pressed={favorite} onClick={() => onFavorite?.(photo)} disabled={busy}><Scissors size={18} aria-hidden="true" /> {favorite ? 'Guardado' : 'Guardar'}</button>
           <button type="button" className="btn btn-outline" onClick={share}><Share2 size={17} /> Compartir</button>
         </>}
         {shared && <p role="status">{shared}</p>}
         {error && <p role="alert">{error}</p>}
-      </footer>
+      </footer>}
     </article>
   </dialog>;
 }

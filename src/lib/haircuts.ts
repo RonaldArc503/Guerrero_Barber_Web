@@ -19,17 +19,18 @@ export function parseHaircut(id: string, data: Record<string, unknown>): Haircut
   }
 }
 
-async function assertSession(user: User) {
+export async function assertSession(user: User) {
   const { auth } = await import('./firebase');
   if (auth?.currentUser?.uid !== user.uid) throw new Error('Tu sesión cambió. Inicia sesión para continuar.');
 }
 
-async function request<T>(user: User, path: string, body: object): Promise<T> {
+export async function haircutRequest<T>(user: User, path: string, body: object, signal?: AbortSignal): Promise<T> {
   const token = await user.getIdToken();
   await assertSession(user);
+  const timeout = AbortSignal.timeout(90_000);
   const response = await fetch(base + '/api/' + path, {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify(body), signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch(() => { throw new Error('Se interrumpió la conexión. Inténtalo de nuevo.'); });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) throw new Error(result?.error || 'No pudimos completar la solicitud.');
@@ -39,7 +40,7 @@ async function request<T>(user: User, path: string, body: object): Promise<T> {
 export async function saveHaircut(user: User, photo: PendingHaircut, setProgress: (value: string) => void) {
   if (!photo.receipt) {
     setProgress('Preparando la subida…');
-    const authorization = await request<UploadAuthorization>(user, 'media/upload-signature', { purpose: 'haircut', uploadId: photo.id });
+    const authorization = await haircutRequest<UploadAuthorization>(user, 'media/upload-signature', { purpose: 'haircut', uploadId: photo.id });
     const expectedId = `guerrero/users/${user.uid}/haircut/${photo.id}`;
     if (!/^[\w-]+$/.test(authorization.cloudName) || authorization.params?.public_id !== expectedId) {
       throw new Error('No pudimos verificar la autorización de la foto.');
@@ -60,11 +61,11 @@ export async function saveHaircut(user: User, photo: PendingHaircut, setProgress
     photo.receipt = { uploadId: photo.id, publicId: result.public_id, version: result.version, signature: result.signature };
   }
   setProgress('Guardando en Mis cortes…');
-  return request<Haircut>(user, 'haircuts', photo.receipt);
+  return haircutRequest<Haircut>(user, 'haircuts', photo.receipt);
 }
 
-export async function deleteHaircut(user: User, id: string) {
-  const result = await request<{ success: boolean }>(user, 'haircuts/delete', { haircutId: id });
+export async function deleteHaircut(user: User, id: string, clientId?: string) {
+  const result = await haircutRequest<{ success: boolean }>(user, 'haircuts/delete', { haircutId: id, clientId });
   if (result.success !== true) throw new Error('No pudimos confirmar el borrado.');
 }
 
