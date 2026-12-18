@@ -509,3 +509,16 @@ html:has(.cut-capture[open]){overflow:hidden}
 @media(max-width:370px){
   .cut-summary-actions{grid-template-columns:1fr}
 }
+
+.record-directory{display:grid;gap:14px}
+.record-search{display:grid;gap:6px;font-size:.9rem}
+.record-search>span+span{display:flex;align-items:center;gap:10px;padding-inline:12px;border:1px solid #546166;border-radius:5px;background:#111719;color:var(--muted)}
+.record-search input{flex:1;min-width:0;min-height:44px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:1rem}
+.record-search>span+span:focus-within{outline:2px solid var(--brass);outline-offset:2px}
+.record-search input:focus-visible{outline:none}
+.record-clients{padding:0;margin:0;list-style:none}
+.record-clients li+li{border-top:1px solid var(--line)}
+.record-clients button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:10px 15px;border:0;border-radius:inherit;background:transparent;color:var(--ink);text-align:left;overflow-wrap:anywhere}
+.record-clients button:hover,.record-clients button:focus-visible{background:var(--panel-raised,var(--line))}
+.record-clients svg{flex:none;color:var(--brass)}
+.record-client-title{margin-top:14px;overflow-wrap:anywhere}

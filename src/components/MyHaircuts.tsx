@@ -7,10 +7,10 @@ import { collection, db, doc, endAt, getDocsFromServer, limit, onSnapshot, order
 import { deleteHaircut, parseHaircut, saveHaircut, setHaircutPublished } from '../lib/haircuts';
 import type { PendingHaircut } from '../lib/haircuts';
 import { importHaircutPhoto } from '../lib/haircut-image';
-import { groupHaircuts, HAIRCUTS_PER_WEEK, haircutDate, haircutWeek, haircutWeekLabel } from '../lib/haircut-weeks';
+import { groupHaircuts, HAIRCUTS_PER_WEEK, haircutWeek, haircutWeekLabel } from '../lib/haircut-weeks';
 import type { Haircut } from '../lib/haircut-weeks';
-import { cloudImage } from '../lib/cloud-image';
 import HaircutCamera from './HaircutCamera';
+import HaircutWeekGrid from './HaircutWeekGrid';
 import PhotoViewer from './PhotoViewer';
 import Skeleton from './Skeleton';
 
@@ -300,20 +300,7 @@ function HaircutHistory({ user, name }: { user: User; name: string }) {
     {!page && !readError && <Skeleton variant="gallery" delay={180} />}
     <h2 className="cut-history-heading">Historial por semana</h2>
     {page && !photos.length && <div className="panel state"><Images size={26} aria-hidden="true" /><p>Aún no has registrado cortes.</p></div>}
-    {weeks.map(([start, items]) => <section className="cut-week" key={start} aria-labelledby={'cut-week-' + start}>
-      <div className="cut-week-heading">
-        <h3 id={'cut-week-' + start}>{haircutWeekLabel(start)}</h3>
-        <p>{items.length === 1 ? '1 foto' : `${items.length} fotos`}</p>
-      </div>
-      <div className="cut-week-grid">
-        {items.map((photo, index) => <button type="button" className="cut-thumbnail" key={photo.id} onClick={() => select(photo.id)}
-          aria-label={`Abrir foto ${index + 1} de la semana ${haircutWeekLabel(start)}`}>
-          <img src={cloudImage(photo.imageUrl, 600)} alt="" loading="lazy" decoding="async"
-            onError={event => { if (event.currentTarget.src !== photo.imageUrl) event.currentTarget.src = photo.imageUrl; }} />
-          {photo.createdAt > 0 && <span>{haircutDate.format(photo.createdAt)}</span>}
-        </button>)}
-      </div>
-    </section>)}
+    <HaircutWeekGrid weeks={weeks} onSelect={select} />
     {cursor && <button className="btn btn-outline" type="button" disabled={paging} onClick={() => void more()}>{paging ? 'Cargando…' : 'Ver semanas anteriores'}</button>}
     {viewing && selectedWeek && <PhotoViewer photo={{ ...viewing, category: 'mis_cortes', title: 'Foto de mi corte' }}
       subtitle={haircutWeekLabel(selectedWeek[0])} busy={action} error={actionError} onClose={() => select('')}
